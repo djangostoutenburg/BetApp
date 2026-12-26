@@ -46,6 +46,7 @@ Voorspellingen zijn kansen, geen zekerheden. 18+.
 - `js/bet-data.js` haalt corners, kaarten, schoten en spelerscijfers op (ESPN).
 - `js/slip.js` bewaart de bon en het overzicht in de browser.
 - Getoetst op 1.882 voetbalduels met 22 soorten weddenschappen. Spelerskansen en combinaties bij andere sporten zijn niet getoetst.
+- `js/darts180.js`: tempo in 180's per darter (gepubliceerde aantallen, anders geschat) en de speelwijze per toernooi. Alleen het totaal is vergeleken met echte cijfers.
 - Quoteringen van Unibet worden niet opgehaald; de gebruiker vult die zelf in.
 
 `npm run darts` werkt het dartsarchief in `data/darts.json` bij.

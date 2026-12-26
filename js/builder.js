@@ -130,6 +130,35 @@ export function simulate(pred, { stats = null, home = [], away = [], bestOf = 0,
   return { ...out, type: 'winner' };
 }
 
+const race = (q, to) => { let s = 0, c = 1; for (let l = 0; l < to; l++) { s += c * q ** to * (1 - q) ** l; c = c * (to + l) / (l + 1); } return s; };
+/**
+ * Darts: speel alle legs na. Het aantal 180'ers volgt uit het aantal legs en het tempo per leg.
+ * Een speler heeft betere en mindere dagen (spreiding 18%), en wie die dag meer 180'ers gooit wint ook iets vaker legs.
+ */
+export function simulateDarts(pred, { format, rates, n = RUNS, seed = 180 }) {
+  const T = tools(seed), out = { n, type: 'darts', format }, keys = ['h', 'a', 'lh', 'la', 'xh', 'xa', 'x1', 'first'];
+  for (const k of keys) out[k] = new Int16Array(n);
+  const win = (q) => (format.sets ? race(race(q, format.legs), format.to) : race(q, format.to));
+  let lo = 0.02, hi = 0.98; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (win(m) < pred.home) lo = m; else hi = m; }
+  const lg = Math.log(lo / (1 - lo)), S = 0.18;
+  for (let i = 0; i < n; i++) {
+    const za = T.gauss() * S, zb = T.gauss() * S, q = 1 / (1 + Math.exp(-lg - 0.3 * (za - zb)));
+    let h = 0, a = 0, lh = 0, la = 0, l1 = 0;
+    while (h < format.to && a < format.to) {
+      if (!format.sets) { if (T.u() < q) h++; else a++; if (h + a === 1) out.first[i] = h; continue; }
+      let x = 0, y = 0; const last = format.legs === 3 && h === format.to - 1 && a === h; // beslissende set: twee legs verschil, tot 6-5
+      while (!((x >= format.legs || y >= format.legs) && (!last || Math.abs(x - y) > 1 || x + y >= 11))) if (T.u() < q) x++; else y++;
+      if (!h && !a) { l1 = x + y; out.first[i] = x > y ? 1 : 0; }
+      if (x > y) h++; else a++; lh += x; la += y;
+    }
+    if (!format.sets) { lh = h; la = a; }
+    const N = lh + la, ra = rates[0] * Math.exp(za - S * S / 2), rb = rates[1] * Math.exp(zb - S * S / 2), f = [T.pois(l1 * ra), T.pois(l1 * rb)];
+    out.h[i] = h; out.a[i] = a; out.lh[i] = lh; out.la[i] = la; out.x1[i] = f[0] + f[1];
+    out.xh[i] = f[0] + T.pois((N - l1) * ra); out.xa[i] = f[1] + T.pois((N - l1) * rb);
+  }
+  return out;
+}
+
 // --- markten -------------------------------------------------------------
 const nlNum = (x) => String(x).replace('.', ',');
 const bits = (n, f) => { const b = new Uint32Array(Math.ceil(n / 32)); for (let i = 0; i < n; i++) if (f(i)) b[i >> 5] |= 1 << (i & 31); return b; };
@@ -153,6 +182,29 @@ export function markets(sim, H, A, unit = 'doelpunten') {
   const mean = (f) => { let s = 0; for (let i = 0; i < n; i++) s += f(i); return s / n; };
 
   if (sim.type === 'winner') { add('Uitslag', 'Winnaar', 'win', [['h', H, (i) => h[i] > a[i], `${H} wint`], ['a', A, (i) => a[i] > h[i], `${A} wint`]]); return list; }
+  if (sim.type === 'darts') {
+    const { lh, la, xh, xa, x1, format: { to, sets } } = sim, w = sets ? 'sets' : 'legs', C = '180’s';
+    const around = (f, k) => half(mean(f), k), tot = (i) => xh[i] + xa[i], N = (i) => lh[i] + la[i];
+    ou(C, 'Totaal aantal 180’s', 'x', tot, around(tot, 8), '180’s');
+    add(C, 'Meeste 180’s', 'xm', [['1', H, (i) => xh[i] > xa[i], `${H} gooit de meeste 180’s`], ['x', 'Evenveel', (i) => xh[i] === xa[i], 'Evenveel 180’s'], ['2', A, (i) => xa[i] > xh[i], `${A} gooit de meeste 180’s`]]);
+    ou(C, `180’s van ${H}`, 'xh', (i) => xh[i], around((i) => xh[i], 6), `180’s van ${H}`);
+    ou(C, `180’s van ${A}`, 'xa', (i) => xa[i], around((i) => xa[i], 6), `180’s van ${A}`);
+    add(C, 'Handicap 180’s', 'xd', [1, 2, 3].flatMap((k) => [[`h-${k}`, `${H} -${k},5`, (i) => xh[i] - xa[i] > k, `${H} gooit er minstens ${k + 1} meer`], [`a-${k}`, `${A} -${k},5`, (i) => xa[i] - xh[i] > k, `${A} gooit er minstens ${k + 1} meer`]]));
+    add(C, 'Beide spelers gooien er minstens', 'xb', [1, 2, 3, 4, 5].map((k) => [`${k}`, `${k}`, (i) => xh[i] >= k && xa[i] >= k, `Allebei minstens ${k} ${k === 1 ? 'keer 180' : '180’s'}`]));
+    add(C, 'Wint en gooit de meeste 180’s', 'xw', [['h', H, (i) => h[i] > a[i] && xh[i] > xa[i], `${H} wint en gooit de meeste 180’s`], ['a', A, (i) => a[i] > h[i] && xa[i] > xh[i], `${A} wint en gooit de meeste 180’s`]]);
+    if (sets) ou(C, '180’s in de eerste set', 'x1', (i) => x1[i], [0.5, 1.5, 2.5, 3.5], '180’s in de eerste set');
+    add('Uitslag', 'Winnaar', 'win', [['h', H, (i) => h[i] > a[i], `${H} wint`], ['a', A, (i) => a[i] > h[i], `${A} wint`]]);
+    const R = Array.from({ length: to }, (_, l) => l);
+    add('Uitslag', `Uitslag in ${w}`, 'setscore', [...R.map((l) => [`${to}-${l}`, `${to}-${l}`, (i) => h[i] === to && a[i] === l]), ...R.map((l) => [`${l}-${to}`, `${l}-${to}`, (i) => a[i] === to && h[i] === l])]);
+    add('Uitslag', sets ? 'Eerste set' : 'Eerste leg', 'set1', [['h', H, (i) => sim.first[i] === 1, `${H} wint de eerste ${sets ? 'set' : 'leg'}`], ['a', A, (i) => sim.first[i] === 0, `${A} wint de eerste ${sets ? 'set' : 'leg'}`]]);
+    const K = Array.from({ length: Math.min(5, to - 1) }, (_, k) => k + 1);
+    add('Handicap', `Handicap in ${w}`, 'hcp', K.flatMap((k) => [[`h-${k}`, `${H} -${k},5`, (i) => h[i] - a[i] > k], [`a+${k}`, `${A} +${k},5`, (i) => h[i] - a[i] <= k], [`a-${k}`, `${A} -${k},5`, (i) => a[i] - h[i] > k], [`h+${k}`, `${H} +${k},5`, (i) => a[i] - h[i] <= k]]), { min: 0.03, max: 0.97 });
+    if (sets) ou('Legs en sets', 'Aantal sets', 'sets', (i) => h[i] + a[i], Array.from({ length: to - 1 }, (_, i) => to + i + 0.5), 'sets');
+    ou('Legs en sets', 'Aantal legs', 'lt', N, sets ? around(N, 7) : Array.from({ length: to - 1 }, (_, i) => to + i + 0.5).slice(-7), 'legs');
+    ou('Legs en sets', `Legs van ${H}`, 'llh', (i) => lh[i], around((i) => lh[i], 5).filter((x) => sets || x < to), `legs van ${H}`);
+    ou('Legs en sets', `Legs van ${A}`, 'lla', (i) => la[i], around((i) => la[i], 5).filter((x) => sets || x < to), `legs van ${A}`);
+    return list;
+  }
   if (sim.type === 'sets') {
     const k = sim.need;
     add('Uitslag', 'Winnaar', 'win', [['h', H, (i) => h[i] > a[i], `${H} wint`], ['a', A, (i) => a[i] > h[i], `${A} wint`]]);
@@ -234,8 +286,8 @@ export function markets(sim, H, A, unit = 'doelpunten') {
 }
 
 /** Voorbeeldcombinaties rond een gewenste kans: keuzes uit verschillende markten die elkaar versterken. */
-export function suggest(list, n, targets = [0.5, 0.25, 0.1]) {
-  const groups = ['1x2', 'win', 'dc', 'tot', 'btts', 'th', 'ta', 'hcp', 'co', 'ca', 'so', 'setscore', 'sets', 'set1'];
+export function suggest(list, n, targets = [0.5, 0.25, 0.1], must = null) {
+  const groups = ['x', 'xh', 'xa', 'xm', 'lt', '1x2', 'win', 'dc', 'tot', 'btts', 'th', 'ta', 'hcp', 'co', 'ca', 'so', 'setscore', 'sets', 'set1'];
   const all = list.flatMap((m) => m.options);
   const pool = all.filter((o) => groups.includes(o.group) && o.p >= 0.3 && o.p <= 0.86).concat(all.filter((o) => /^(gs|s1)/.test(o.group) && o.p >= 0.25).sort((a, b) => b.p - a.p).slice(0, 6));
   const pairs = new Map(), key = (i, j) => i * 1000 + j;
@@ -251,6 +303,7 @@ export function suggest(list, n, targets = [0.5, 0.25, 0.1]) {
       if (!pairs.has(key(i, l)) || !pairs.has(key(j, l))) continue;
       const legs = [pool[i], pool[j], pool[l]], prod = legs.reduce((s, o) => s * o.p, 1);
       if (prod > 0.62 || prod < 0.025) continue;
+      if (must && !legs.some((o) => must.test(o.group))) continue;
       const q = joint(legs, n);
       targets.forEach((t, x) => { const off = Math.abs(Math.log(q / t)); if (off > 0.22) return; const cats = new Set(legs.map((o) => o.cat)).size, sc = Math.min(q / prod, 1.5) + 0.25 * cats - off - 0.2 * legs.filter((o) => /:u|^btts:n/.test(o.id)).length + (legs.some((o) => /^(gs|s1)/.test(o.group)) ? 0.15 : 0); if (!best[x] || sc > best[x].sc) best[x] = { sc, legs, p: q, prod }; });
     }

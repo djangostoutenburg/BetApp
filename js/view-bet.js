@@ -1,6 +1,7 @@
 // Bet builder op de wedstrijdpagina en de pagina "Mijn bon".
 import { html, raw, date, pct, num } from './util.js';
-import { simulate, markets, joint, suggest } from './builder.js';
+import { simulate, simulateDarts, markets, joint, suggest } from './builder.js';
+import { rate180, formatOf, formatKey, parseFormat, formatName } from './darts180.js';
 import { soccerInput } from './bet-data.js';
 import { card, skeleton, note, odds, facts, matchHref } from './ui.js';
 import * as S from './slip.js';
@@ -18,21 +19,30 @@ export async function tabBuilder(el, m, r, sum, alive) {
   if (m.sport === 'soccer') try { extra = await soccerInput(m, r, sum); } catch (e) { console.warn(e); }
   await new Promise((ok) => setTimeout(ok, 30)); // eerst tekenen, dan rekenen
   if (!alive() || !el.isConnected) return;
-  const sim = simulate(p, { ...extra, bestOf: m.sport === 'tennis' ? (m.league === 'atp' && SLAM.test(m.title || '') ? 5 : 3) : 0 });
-  const list = markets(sim, m.home.short, m.away.short, p.unit), n = sim.n, all = new Map(list.flatMap((x) => x.options).map((o) => [o.id, o]));
-  const cats = [...new Set(list.map((x) => x.cat))], info = { key: keyOf(m), href: matchHref(m), title: `${m.home.short} - ${m.away.short}`, date: m.date };
+  const info = { key: keyOf(m), href: matchHref(m), title: `${m.home.short} - ${m.away.short}`, date: m.date }, saved = S.slip().matches.find((x) => x.key === info.key);
+  const darts = m.sport === 'darts' ? { own: [rate180(m.home.id, r.homePlayer?.elo), rate180(m.away.id, r.awayPlayer?.elo)] } : null;
+  if (darts) { darts.format = parseFormat(saved?.opts?.format || '') || formatOf(m.title, m.round); darts.rates = saved?.opts?.rates || darts.own.map((x) => +x.rate.toFixed(2)); }
+  let sim, list, n, all, cats, tips;
+  const play = () => {
+    sim = darts ? simulateDarts(p, darts) : simulate(p, { ...extra, bestOf: m.sport === 'tennis' ? (m.league === 'atp' && SLAM.test(m.title || '') ? 5 : 3) : 0 });
+    list = markets(sim, m.home.short, m.away.short, p.unit); n = sim.n; all = new Map(list.flatMap((x) => x.options).map((o) => [o.id, o]));
+    cats = [...new Set(list.map((x) => x.cat))]; tips = suggest(list, n, undefined, darts ? /^x/ : null);
+    if (darts) info.opts = { format: formatKey(darts.format), rates: darts.rates };
+  };
+  play();
   let chosen = S.legsOf(info.key).map((l) => all.get(l.id)).filter(Boolean), cat = cats[0];
-  const tips = suggest(list, n);
   const store = () => S.setMatch(info, chosen.map((o) => ({ id: o.id, label: o.full, p: o.p })), joint(chosen, n));
   if (chosen.length) { // kansen kunnen sinds de vorige keer zijn bijgewerkt
     const old = S.slip().matches.find((x) => x.key === info.key), q = joint(chosen, n); if (old && Math.abs(old.p - q) > 0.002) store();
   }
-  el.innerHTML = html`<div class="bb">
+  const frame = () => { el.innerHTML = html`<div class="bb">
+    ${darts ? dartsForm(m, darts) : ''}
     ${tips.length ? html`<section><h2>Voorbeelden</h2><p class="small mute">Combinaties waarvan de keuzes bij elkaar passen. Geen advies: ook de veiligste gaat vaak mis.</p><div class="tips">${tips.map((t, i) => html`<button class="tipcard" data-tipset="${i}"><span class="row between"><b>${t.p > 0.38 ? 'Voorzichtig' : t.p > 0.17 ? 'Gemiddeld' : 'Gewaagd'}</b><b class="big">${odds(t.p)}</b></span>${t.legs.map((o) => html`<span class="leg">${o.full}</span>`)}<span class="small mute">Kans ${fine(t.p)}. Tik om over te nemen.</span></button>`)}</div></section>` : ''}
-    <section><h2>Zelf samenstellen</h2><p class="small mute">Het grote getal is de eerlijke quotering: wat de kans waard is zonder winstmarge. Unibet geeft meestal iets minder.${m.sport === 'soccer' && !sim.stats ? ' Corners, kaarten en schoten ontbreken, want de bron heeft die hier niet.' : ''}${extra.lineup ? ' De opstelling is bekend: alleen basisspelers staan in de lijst.' : ''}</p>
-    <div class="chips" id="cats">${cats.map((c) => html`<button class="chip" data-cat="${c}">${c}</button>`)}</div><div id="mk"></div></section></div><div class="dock" id="dock" aria-live="polite"></div>`;
-  const mk = el.querySelector('#mk'), dock = el.querySelector('#dock');
+    <section><h2>Zelf samenstellen</h2><p class="small mute">Het grote getal is de eerlijke quotering: wat de kans waard is zonder winstmarge. Unibet geeft meestal iets minder.${darts ? ' Kansen op 180’s zijn een schatting: er is geen openbare bron om ze per partij te toetsen.' : ''}${m.sport === 'soccer' && !sim.stats ? ' Corners, kaarten en schoten ontbreken, want de bron heeft die hier niet.' : ''}${extra.lineup ? ' De opstelling is bekend: alleen basisspelers staan in de lijst.' : ''}</p>
+    <div class="chips" id="cats">${cats.map((c) => html`<button class="chip" data-cat="${c}">${c}</button>`)}</div><div id="mk"></div></section></div><div class="dock" id="dock" aria-live="polite"></div>`; };
+  frame();
   const paint = () => {
+    const mk = el.querySelector('#mk'), dock = el.querySelector('#dock');
     el.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === cat));
     mk.innerHTML = html`<div class="markets">${list.filter((x) => x.cat === cat).map((x) => html`<div class="card mk"><h3>${x.name}</h3>${x.note ? html`<p class="small mute">${x.note}</p>` : ''}<div class="opts ${x.options.length === 3 || x.name === 'Exacte uitslag' ? 'three' : ''}">${x.options.map((o) => {
       const on = chosen.includes(o), rest = chosen.filter((c) => c.group !== o.group), no = !on && rest.length > 0 && joint([...rest, o], n) === 0;
@@ -50,10 +60,33 @@ export async function tabBuilder(el, m, r, sum, alive) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.cat) { cat = b.dataset.cat; paint(); }
     else if (b.dataset.o) { const id = b.dataset.o; toggle(all.get(id)); el.querySelector(`[data-o="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); }
+    else if ('reset' in b.dataset) { darts.format = formatOf(m.title, m.round); darts.rates = darts.own.map((x) => +x.rate.toFixed(2)); redo(); }
     else if (b.dataset.del) toggle(all.get(b.dataset.del));
     else if (b.dataset.tipset) { chosen = tips[+b.dataset.tipset].legs.slice(); store(); paint(); }
   });
+  const redo = () => {
+    const y = scrollY, had = chosen; play(); chosen = chosen.map((o) => all.get(o.id)).filter(Boolean); if (chosen.length > 1 && joint(chosen, n) === 0) chosen = [];
+    const gone = had.filter((o) => !chosen.some((c) => c.id === o.id));
+    if (!cats.includes(cat)) cat = cats[0]; store(); frame(); paint();
+    if (gone.length) el.querySelector('.bb > .card').insertAdjacentHTML('beforeend', html`<p class="note" role="status">Van je bon gehaald, want dit past niet meer bij de nieuwe cijfers: ${gone.map((o) => o.full).join(', ')}.</p>`.toString());
+    scrollTo(0, y);
+  };
+  el.addEventListener('change', (e) => {
+    const t = e.target; if (!darts || !['fmt', 'r0', 'r1'].includes(t.id)) return;
+    if (t.id === 'fmt') darts.format = parseFormat(t.value) || darts.format;
+    else { const v = S.parse(t.value); if (v) darts.rates[+t.id[1]] = Math.min(1.5, Math.max(0.02, v)); }
+    redo(); el.querySelector(`#${t.id}`)?.focus({ preventScroll: true });
+  });
   paint();
+}
+
+function dartsForm(m, d) {
+  const keys = new Set([3, 4, 5, 6, 7].map((k) => `s${k}-3`).concat('s2-3', [5, 6, 7, 8, 10, 11, 16, 17, 18].map((k) => `l${k}`), [3, 4, 5, 6].map((k) => `s${k}-2`))), cur = formatKey(d.format); keys.add(cur);
+  const who = [m.home, m.away];
+  return card('180’s en speelwijze', html`<div class="two">${who.map((s, i) => html`<label class="lab">180’s per leg, ${s.short}<input class="field" id="r${i}" inputmode="decimal" autocomplete="off" value="${num(d.rates[i], 2)}"></label>`)}</div>
+    <p class="small mute">${who.map((s, i) => html`${s.short}: ${d.own[i].source || 'geen eigen cijfers gevonden, geschat uit eerdere uitslagen'}. `)}</p>
+    <label class="lab">Speelwijze<select class="field" id="fmt">${[...keys].map((k) => html`<option value="${k}" ${k === cur ? raw('selected') : ''}>${formatName(parseFormat(k))}</option>`)}</select></label>
+    <p class="small mute">Zie je betere cijfers, bijvoorbeeld in de statistieken van Unibet of op tv? Pas ze hier aan, dan rekent alles opnieuw. Een gemiddelde prof gooit ongeveer 0,25 keer 180 per leg.</p><button class="lnk" data-reset>Terug naar de cijfers van de app</button>`);
 }
 
 const legList = (ms, edit) => ms.map((m) => html`<div class="bonm"><div class="row between"><a href="${m.href}"><b>${m.title}</b></a><span class="small mute">${date(m.date)} ${date(m.date, 'time')}</span></div><ul>${m.legs.map((l) => html`<li><span>${l.label}</span><span class="num mute">${fine(l.p)}</span>${edit && m.legs.length === 1 ? html`<button data-drop="${m.key}" aria-label="Verwijder ${l.label}">×</button>` : ''}</li>`)}</ul>${edit && m.legs.length > 1 ? html`<div class="row between small mute"><span>Samen ${fine(m.p)}, eerlijk ${odds(m.p)}</span><button class="lnk" data-drop="${m.key}">Wedstrijd verwijderen</button></div>` : ''}</div>`);

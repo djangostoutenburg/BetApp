@@ -122,3 +122,18 @@ test('bon: waarde en overzicht', async () => {
   const t = S.totals([{ status: 'won', stake: 10, odds: 3, p: 0.3 }, { status: 'lost', stake: 5, odds: 2, p: 0.5 }, { status: 'open', stake: 5, odds: 2, p: 0.5 }]);
   assert.deepEqual([t.open, t.done, t.won, t.staked, t.back, t.result], [1, 2, 1, 15, 30, 15]);
 });
+test('darts: speelwijze, tempo en 180-markten', async () => {
+  const D = await import('../js/darts180.js'), B = await import('../js/builder.js');
+  const k = (t, r) => D.formatKey(D.formatOf(t, r));
+  assert.equal(k('Paddy Power World Darts Championship Round 3 Day 1', 'Middagsessie'), 's4-3'); assert.equal(k('Paddy Power World Darts Championship Day 5'), 's3-3'); assert.equal(k('Paddy Power World Darts Championship Final'), 's7-3'); assert.equal(k('Paddy Power World Darts Championship Quarter Finals'), 's5-3');
+  assert.equal(k('Betfred World Matchplay Day 9'), 'l18'); assert.equal(k('Players Championship 12'), 'l6'); assert.equal(k('Ladbrokes Players Championship Finals Day 1'), 'l6'); assert.equal(k('BoyleSports World Grand Prix Round 1 Day 2'), 's2-3');
+  assert.deepEqual(D.parseFormat('s4-3'), { sets: true, to: 4, legs: 3 }); assert.equal(D.parseFormat('x'), null);
+  assert.ok(D.rate180('luke-littler', 1800).rate > D.rate180('onbekend', 1500).rate); assert.equal(D.rate180('onbekend', 1500).source, null);
+  for (const format of [{ sets: true, to: 4, legs: 3 }, { sets: false, to: 10 }]) {
+    const s = B.simulateDarts({ home: 0.7 }, { format, rates: [0.4, 0.2] }), all = new Map(B.markets(s, 'A', 'B').flatMap((x) => x.options).map((o) => [o.id, o]));
+    assert.ok(Math.abs(all.get('win:h').p - 0.7) < 0.015); assert.ok(all.get('xm:1').p > 0.6);
+    let x = 0, n = 0; for (let i = 0; i < s.n; i++) { x += s.xh[i]; n += s.lh[i] + s.la[i]; assert.ok(Math.max(s.h[i], s.a[i]) === format.to && s.x1[i] <= s.xh[i] + s.xa[i]); }
+    assert.ok(Math.abs(x / n - 0.4) < 0.01, `${x / n}`);
+    assert.ok(B.joint([all.get('win:h'), all.get('xm:1')], s.n) > all.get('win:h').p * all.get('xm:1').p);
+  }
+});
