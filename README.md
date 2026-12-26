@@ -47,6 +47,8 @@ Voorspellingen zijn kansen, geen zekerheden. 18+.
 - `js/slip.js` bewaart de bon en het overzicht in de browser.
 - Getoetst op 1.882 voetbalduels met 22 soorten weddenschappen. Spelerskansen en combinaties bij andere sporten zijn niet getoetst.
 - `js/darts180.js`: tempo in 180's per darter (gepubliceerde aantallen, anders geschat) en de speelwijze per toernooi. Alleen het totaal is vergeleken met echte cijfers.
-- Quoteringen van Unibet worden niet opgehaald; de gebruiker vult die zelf in.
+- `js/book.js`: echte quoteringen. DraftKings komt mee met ESPN. Unibet Nederland komt via The Odds API, met een eigen sleutel van de gebruiker die alleen in diens browser staat (`#/unibet`). Zet nooit een sleutel in deze repository: hij is openbaar.
+- `js/picks.js`: de quoteringsknoppen die een uitkomst op de bon zetten.
+- Voor bet builders, darts en tennis is er geen koppeling met Unibet: daar toont de app een berekende quotering.
 
 `npm run darts` werkt het dartsarchief in `data/darts.json` bij.

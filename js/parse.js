@@ -25,7 +25,9 @@ export function market(o, sport) {
   const ml = (k, alt) => american(alt?.moneyLine) ?? american(o.moneyline?.[k]?.close?.odds);
   const home = ml('home', o.homeTeamOdds), away = ml('away', o.awayTeamOdds), draw = ml('draw', o.drawOdds);
   if (sport === 'soccer' && !draw) return null; // zonder gelijkspel kloppen de kansen niet
-  return home && away ? { provider: o.provider?.name || 'Bookmaker', home, away, draw, total: Number(o.overUnder) || null } : null;
+  const line = (x) => Number(String(x?.close?.line ?? '').replace(/^[ou]/, '')), total = Number(o.overUnder) || null, T = o.total, same = T && line(T.over) === total && line(T.under) === total;
+  const op = (k) => american(o.moneyline?.[k]?.open?.odds), open = op('home') && op('away') && (sport !== 'soccer' || op('draw')) ? { home: op('home'), draw: op('draw'), away: op('away') } : null;
+  return home && away ? { provider: o.provider?.name || 'Bookmaker', home, away, draw, total, over: same ? american(T.over.close.odds) : american(o.overOdds), under: same ? american(T.under.close.odds) : american(o.underOdds), open } : null;
 }
 
 export function match(c, ev, sport, league) {

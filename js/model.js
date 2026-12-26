@@ -173,7 +173,7 @@ export function predictTeams({ profile, homeGames, awayGames, table, date, neutr
 }
 
 /** Kans op over/onder een lijn, voor sporten met een normaal verdeeld totaal. */
-export const overLine = (pred, line) => 1 - normCdf((line - pred.total) / Math.max(pred.sigmaTotal, 1e-6));
+export const overLine = (pred, line) => (pred.grid ? pred.grid.reduce((s, c) => s + (c.h + c.a > line ? c.p : 0), 0) / pred.grid.reduce((s, c) => s + c.p, 0) : !(pred.sigmaTotal > 0) ? 0 : 1 - normCdf((line - pred.total) / pred.sigmaTotal));
 
 /** Tennis: verhouding tussen de wereldranglijstposities. */
 export function predictRanked(rankA, rankB, b = 0.6) {

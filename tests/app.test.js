@@ -137,3 +137,29 @@ test('darts: speelwijze, tempo en 180-markten', async () => {
     assert.ok(B.joint([all.get('win:h'), all.get('xm:1')], s.n) > all.get('win:h').p * all.get('xm:1').p);
   }
 });
+test('echte quoteringen: ESPN, Unibet koppelen aan de juiste wedstrijd, bon', async () => {
+  const K = await import('../js/book.js'), S = await import('../js/slip.js');
+  const o = { provider: { name: 'DraftKings' }, overUnder: 2.5, homeTeamOdds: { moneyLine: 370 }, awayTeamOdds: { moneyLine: -155 }, drawOdds: { moneyLine: 330 }, moneyline: { home: { open: { odds: '+285' } }, away: { open: { odds: '-130' } }, draw: { open: { odds: '+300' } } }, total: { over: { close: { line: 'o2.5', odds: '-175' } }, under: { close: { line: 'u2.5', odds: '+140' } } } };
+  const b = K.fromMarket(P.market(o, 'soccer'));
+  assert.equal(b.home, 4.7); assert.equal(b.draw, 4.3); assert.ok(Math.abs(b.away - 1.645) < 0.001); assert.equal(b.total.under, 2.4); assert.equal(b.open.home, 3.85);
+  assert.deepEqual([...K.prices(b, true).keys()], ['1x2:1', '1x2:x', '1x2:2', 'tot:o2.5', 'tot:u2.5']); assert.equal(K.prices(b, false).has('win:h'), false);
+  assert.equal(K.fromMarket(P.market({ ...o, total: { over: { close: { line: 'o3.5', odds: '-175' } }, under: { close: { line: 'u3.5', odds: '+140' } } } }, 'soccer')).total, null); // andere lijn: niet tonen
+
+  assert.equal(K.usable(b, { grid: [], draw: 0 }).total, null); assert.ok(K.usable(b, { grid: [], draw: 0.2 }).total);
+  const { overLine } = await import('../js/model.js'); assert.equal(overLine({ grid: [{ h: 1, a: 1, p: 0.6 }, { h: 2, a: 1, p: 0.4 }] }, 2.5), 0.4);
+
+  const t = '2026-12-27T15:00:00Z', ev = (h, a, x = {}) => ({ commence_time: t, home_team: h, away_team: a, bookmakers: [{ key: 'unibet_nl', last_update: t, markets: [{ key: 'h2h', outcomes: [{ name: a, price: 3.1 }, { name: h, price: 2.2 }, { name: 'Draw', price: 3.4 }] }, { key: 'totals', outcomes: [{ name: 'Over', price: 1.8, point: 2.5 }, { name: 'Under', price: 2, point: 2.5 }] }] }], ...x });
+  const m = (h, a, x = {}) => ({ kind: 'teams', date: t, home: { name: h }, away: { name: a }, ...x });
+  const list = [ev('Manchester City', 'Arsenal'), ev('Manchester United', 'Chelsea'), ev('PSV Eindhoven', 'Ajax'), ev('Inter Milan', 'AC Milan'), ev('Paris Saint Germain', 'Marseille'), ev('Bayern Munich', '1. FC Köln')];
+  const hit = (h, a, x) => K.findEvent(list, m(h, a, x))?.e.home_team;
+  assert.equal(hit('Manchester United', 'Chelsea'), 'Manchester United'); assert.equal(hit('PSV Eindhoven', 'Ajax Amsterdam'), 'PSV Eindhoven'); assert.equal(hit('Internazionale', 'AC Milan'), 'Inter Milan');
+  assert.equal(hit('Paris Saint-Germain', 'Marseille'), 'Paris Saint Germain'); assert.equal(hit('Bayern Munich', 'FC Cologne'), 'Bayern Munich');
+  assert.equal(hit('Real Madrid', 'Real Sociedad'), undefined); assert.equal(hit('Chelsea', 'Manchester United'), undefined); assert.equal(hit('PSV Eindhoven', 'Ajax', { date: '2026-12-29T15:00:00Z' }), undefined);
+  const u = K.fromEvent(K.findEvent(list, m('PSV Eindhoven', 'Ajax')), 'soccer'); assert.deepEqual([u.src, u.home, u.draw, u.away, u.total.line, u.total.over], ['Unibet', 2.2, 3.4, 3.1, 2.5, 1.8]);
+  assert.equal(K.fromEvent({ e: list[0], flip: false }, 'hockey'), null); // mét gelijkspel is geen kop-of-staart
+  const duel = [ev('Jon Jones', 'Tom Aspinall')], f = K.findEvent(duel, m('Tom Aspinall', 'Jon Jones', { kind: 'duel' })); assert.equal(f.flip, true);
+
+  const one = (id, p, x) => ({ key: id, legs: [{ id: 'win:h', label: 'x', p, ...x }], p });
+  assert.deepEqual(S.total([one('a', 0.5, { o: 2, src: 'Unibet' }), one('b', 0.5, { o: 1.5, src: 'Unibet' })]), { real: true, o: 3, src: ['Unibet'] });
+  assert.equal(S.total([one('a', 0.5, { o: 2, src: 'Unibet' }), one('b', 0.5)]).o, 4); assert.equal(S.total([]).o, 0);
+});

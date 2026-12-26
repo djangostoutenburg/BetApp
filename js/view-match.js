@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import * as P from './parse.js';
 import { predictMatch, predictRace } from './data.js';
-import { predictLeaderboard, impliedFromDecimal, americanToDecimal, overLine } from './model.js';
+import { predictLeaderboard, impliedFromDecimal, overLine } from './model.js';
 import { leagueOf, sportOf } from './leagues.js';
 import { html, date, pct, num, signed, nl } from './util.js';
 import { logo, bar, banner, statusText, hasScore, scoreOf, matchHref, fromCompact, factors, matrix, odds, gameRow, formDots, compare, facts, card, skeleton, note, failure, news, standingsTable } from './ui.js';
@@ -9,6 +9,8 @@ import { dartsDay } from './darts-data.js';
 import { darter, dartsPath } from './view-darts.js';
 import { tabBuilder } from './view-bet.js';
 import { dossier } from './view-profile.js';
+import { bookFor, usable, oddsKey, oddsSport } from './book.js';
+import { pickRow, totalRow, source } from './picks.js';
 
 const etDay = (iso, off = 0) => new Date(+new Date(iso) - 5 * 36e5 + off * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
 
@@ -53,12 +55,14 @@ export async function match(el, params, alive) {
   el.innerHTML = html`<article><div class="card hero">${banner(m, mid, top)}<div id="pred" class="pad"><p class="mute">Voorspelling berekenen…</p></div></div>
     <div class="tabs" role="tablist"></div><div id="tab" role="tabpanel"></div></article>`;
   const box = el.querySelector('#pred');
-  let r = {}; try { r = await predictMatch(m); } catch (e) { console.warn(e); r = { failed: true }; }
+  let r = {}, book = null;
+  await Promise.all([predictMatch(m).then((x) => { r = x; }, (e) => { console.warn(e); r = { failed: true }; }), bookFor(m).then((x) => { book = x; }, () => {})]);
   if (!alive()) return;
+  book = usable(book, r.pred);
   const p = r.pred, shown = p && m.state === 'post' ? { ...p, ...p.pre } : p;
   box.innerHTML = shown ? verdict(m, shown, p) : note(r.failed ? 'De gegevens voor de voorspelling konden niet worden opgehaald.' : m.sport === 'cricket' ? 'Voor cricket levert de bron geen ploegcijfers waarmee het model kan rekenen. Hieronder staat wat er wel bekend is.' : 'Er zijn te weinig vergelijkbare uitslagen om eerlijk te kunnen voorspellen. Hieronder staat wat er wel bekend is.');
 
-  const tabs = [['Voorspelling', () => tabPrediction(m, shown, r)], ...(m.state === 'pre' && p ? [['Bet builder', (t) => tabBuilder(t, m, r, sum, alive)]] : []), ...(m.kind === 'teams' ? [['Vorm en onderling', () => tabForm(m, r, sum)]] : [['Eerdere partijen', (t) => tabPath(t, m, siblings, r)]]),
+  const tabs = [['Voorspelling', () => tabPrediction(m, shown, r, book)], ...(m.state === 'pre' && p ? [['Bet builder', (t) => tabBuilder(t, m, r, sum, alive, book)]] : []), ...(m.kind === 'teams' ? [['Vorm en onderling', () => tabForm(m, r, sum)]] : [['Eerdere partijen', (t) => tabPath(t, m, siblings, r)]]),
     ...(sum ? [['Cijfers', () => tabStats(m, sum)], ['Spelers', () => tabPlayers(m, sum)]] : []), ...[m.home, m.away].map((s) => [s.short, (t) => (m.sport === 'darts' ? darter(t, { id: s.id, name: s.name, sub: true }, alive) : dossier(t, m, s, alive))]), ...(sum ? [['Stand en nieuws', (t) => tabTable(t, m, sum, alive)]] : [])];
   const bar_ = el.querySelector('.tabs'), panel = el.querySelector('#tab');
   bar_.innerHTML = tabs.map(([n], i) => html`<button role="tab" id="t${i}" aria-controls="tab" data-i="${i}">${n}</button>`).join('');
@@ -68,7 +72,17 @@ export async function match(el, params, alive) {
     const t = document.createElement('div'); panel.replaceChildren(t); // verse container: trage antwoorden van een vorig tabblad landen nergens
     const out = tabs[i][1](t); if (out && !(out instanceof Promise)) t.innerHTML = out;
   };
-  if (m.state === 'pre' && p) { box.insertAdjacentHTML('beforeend', '<button class="btn main" style="margin-top:8px">Maak een bet builder</button>'); box.lastElementChild.addEventListener('click', () => { show(1); bar_.scrollIntoView({ block: 'start' }); }); }
+  if (m.state === 'pre' && p) {
+    const wrap = document.createElement('div'); wrap.className = 'buy'; box.append(wrap);
+    const buy = (t = '') => { wrap.innerHTML = html`<div class="row between"><h3>Winnaar</h3><span class="src ${book ? 'real' : ''}">${source(book)}${book?.at ? `, ${date(book.at, 'time')}` : ''}</span></div>${pickRow(m, p, book, true)}${book?.total ? html`<h3>Totaal ${p.unit || ''}</h3>${totalRow(m, p, book, overLine(p, book.total.line))}` : ''}
+      <div class="row" style="margin-top:14px"><button class="btn main" data-build>Maak een bet builder</button>${oddsSport(m.sport, m.league) ? (oddsKey() ? html`<button class="btn" data-fresh>Quotering verversen</button>` : html`<a class="btn" href="#/unibet">Unibet koppelen</a>`) : ''}</div>${t ? html`<p class="small" role="status">${t}</p>` : ''}`.toString(); };
+    buy();
+    wrap.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-build]')) { show(1); bar_.scrollIntoView({ block: 'start' }); return; }
+      const b = e.target.closest('[data-fresh]'); if (!b) return; b.disabled = true; b.textContent = 'Ophalen…';
+      try { book = usable(await bookFor(m, { fresh: true }), p); if (alive()) { buy(book?.src === 'Unibet' ? 'Bijgewerkt.' : 'Unibet heeft voor deze wedstrijd geen quotering doorgegeven.'); if (bar_.querySelector('[aria-selected=true]')?.dataset.i === '0') show(0); } } catch (x) { if (alive()) buy(x.code === 'OUT_OF_USAGE_CREDITS' ? 'Je tegoed bij The Odds API is op voor deze maand.' : 'Verversen lukt nu niet. Probeer het later opnieuw.'); }
+    });
+  }
   bar_.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(+b.dataset.i); });
   bar_.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const i = (+document.activeElement.dataset.i + d + tabs.length) % tabs.length; show(i); bar_.children[i].focus(); });
   show(0);
@@ -90,22 +104,22 @@ function verdict(m, p, full) {
   <p class="small mute">${m.state === 'in' && full.pre ? `Live bijgewerkt met de stand. Vooraf: ${pct(full.pre.home)}${full.pre.draw ? ` · ${pct(full.pre.draw)}` : ''} · ${pct(full.pre.away)}. ` : m.state === 'in' ? 'Berekend zonder de actuele stand. ' : ''}${{ hoog: 'Gebaseerd op ruim voldoende gegevens', gemiddeld: 'Gebaseerd op een beperkte hoeveelheid gegevens', laag: 'Let op: weinig of slecht vergelijkbare gegevens, dus een ruwe schatting' }[full.confidence]}.</p>`;
 }
 
-function tabPrediction(m, p, r) {
-  if (!p) return m.market ? html`<div class="grid">${marketCard(m, null)}${infoCard(m)}</div>` : html`<div class="grid">${infoCard(m)}</div>`;
+function tabPrediction(m, p, r, book) {
+  if (!p) return book ? html`<div class="grid">${marketCard(m, null, book)}${infoCard(m)}</div>` : html`<div class="grid">${infoCard(m)}</div>`;
   const live = m.state === 'in';
   const extra = p.grid ? card('Doelpunten', facts([[`Verwacht ${m.home.short}`, num(p.score[0])], [`Verwacht ${m.away.short}`, num(p.score[1])], [`Meer dan ${num(p.line)} ${p.unit}`, pct(p.over)], [`Minder dan ${num(p.line)} ${p.unit}`, pct(1 - p.over)], ...(m.sport === 'soccer' ? [['Beide ploegen scoren', pct(p.both)], [`${m.home.short} of gelijk`, pct(p.home + p.draw)], [`${m.away.short} of gelijk`, pct(p.away + p.draw)]] : [])]))
     : p.kind === 'normal' && !p.sets ? card('Verwachte score', facts([[m.home.short, num(p.score[0])], [m.away.short, num(p.score[1])], ['Totaal', num(p.total)], ['Verschil', `${num(Math.abs(p.margin))} voor ${p.margin >= 0 ? m.home.short : m.away.short}`], ['Verschil ligt meestal tussen', `${signed(p.margin - p.sigma)} en ${signed(p.margin + p.sigma)}`], ...(m.market?.total && !live ? [[`Meer dan ${num(m.market.total)} ${p.unit}`, pct(overLine(p, m.market.total))]] : [])])) : '';
   const el_ = (x) => (x ? `${Math.round(x.elo)} punten, ${pct(x.w / x.n)} van ${x.n} partijen gewonnen` : 'onbekend');
   const basis = p.basis === 'elo' ? card('Waarop is dit gebaseerd', html`${facts([[m.home.name, el_(r.homePlayer)], [m.away.name, el_(r.awayPlayer)], ['Onderling', r.meetings.length ? `${r.meetings.filter((g) => g.gf > g.ga).length}-${r.meetings.filter((g) => g.gf < g.ga).length}` : 'nog niet tegen elkaar']])}<p class="small mute">Elke speler heeft een beoordeling die stijgt bij winst en daalt bij verlies. Winnen van een sterke tegenstander levert meer op. Gemiddelden en uitgooipercentages heeft de bron niet.</p>`) : p.basis === 'ranking' ? card('Waarop is dit gebaseerd', html`${facts([[m.home.name, r.homeRank ? `nr. ${r.homeRank.rank}, ${Number(r.homeRank.points).toLocaleString('nl-NL')} punten` : 'buiten de top 150'], [m.away.name, r.awayRank ? `nr. ${r.awayRank.rank}, ${Number(r.awayRank.points).toLocaleString('nl-NL')} punten` : 'buiten de top 150']])}<p class="small mute">Het model kijkt alleen naar de actuele wereldranglijst. Ondergrond, fitheid en onderlinge duels tellen niet mee.</p>`)
     : p.basis === 'record' ? card('Waarop is dit gebaseerd', html`${facts([[m.home.name, m.home.record], [m.away.name, m.away.record]])}<p class="small mute">Winst, verlies en gelijk uit de hele loopbaan. Het niveau van eerdere tegenstanders zit er niet in, dus lees dit als een ruwe schatting.</p>`) : '';
-  return html`<div class="grid">${p.factors ? card('Waarom deze voorspelling', factors(m, p)) : ''}${basis}${p.grid ? card('Kans per uitslag', matrix(m, p)) : ''}${extra}${marketCard(m, p)}${infoCard(m)}</div>`;
+  return html`<div class="grid">${p.factors ? card('Waarom deze voorspelling', factors(m, p)) : ''}${basis}${p.grid ? card('Kans per uitslag', matrix(m, p)) : ''}${extra}${marketCard(m, p, book)}${infoCard(m)}</div>`;
 }
 
-function marketCard(m, p) {
-  const k = m.market, keys = [['home', m.home.short], ...(k?.draw || p?.draw ? [['draw', 'Gelijk']] : []), ['away', m.away.short]];
+function marketCard(m, p, k) {
+  const keys = [['home', m.home.short], ...(k?.draw || p?.draw ? [['draw', 'Gelijk']] : []), ['away', m.away.short]];
   if (!k && !p) return '';
-  const dec = k && keys.map(([x]) => (k[x] ? americanToDecimal(k[x]) : 0)), imp = dec && impliedFromDecimal(dec);
-  return card(k ? 'Model naast bookmaker' : 'Eerlijke quotering', html`<table><thead><tr><th class="l">Uitkomst</th>${p ? html`<th>Model</th><th>Eerlijk</th>` : ''}${k ? html`<th>${k.provider}</th><th>Kans markt</th>` : ''}</tr></thead><tbody>${keys.map(([x, n], i) => html`<tr><td class="l">${n}</td>${p ? html`<td>${pct(p[x])}</td><td>${odds(p[x])}</td>` : ''}${k ? html`<td>${dec[i] ? num(dec[i], 2) : '–'}</td><td>${pct(imp[i])}</td>` : ''}</tr>`)}</tbody></table><p class="small mute">${p ? 'Eerlijk is de quotering zonder winstmarge. ' : ''}${k ? 'Wijkt het model sterk af, dan weet de markt meestal iets wat het model mist, zoals blessures of een reservestelftal.' : ''}</p>`);
+  const imp = k && impliedFromDecimal(keys.map(([x]) => k[x] || 0)), move = (x) => { const o = k.open?.[x]; return o && Math.abs(o / k[x] - 1) > 0.01 ? html`<span class="${k[x] < o ? 'down' : 'up'}">${num(o, 2)} ${k[x] < o ? '▼' : '▲'}</span>` : o ? num(o, 2) : '–'; };
+  return card(k ? `Model naast ${k.src}` : 'Eerlijke quotering', html`<div class="scroll"><table><thead><tr><th class="l">Uitkomst</th>${p ? html`<th>Model</th><th>Eerlijk</th>` : ''}${k ? html`<th>${k.src}</th><th>Kans ${k.src}</th>${k.open ? html`<th>Opening</th>` : ''}` : ''}</tr></thead><tbody>${keys.map(([x, n], i) => html`<tr><td class="l">${n}</td>${p ? html`<td>${pct(p[x])}</td><td>${odds(p[x])}</td>` : ''}${k ? html`<td><b>${k[x] ? num(k[x], 2) : '–'}</b></td><td>${pct(imp[i])}</td>${k.open ? html`<td>${move(x)}</td>` : ''}` : ''}</tr>`)}</tbody></table></div><p class="small mute">${p ? 'Eerlijk is de quotering zonder winstmarge. ' : ''}${k ? 'De kans is berekend zonder de winstmarge van de bookmaker. Wijkt het model sterk af, dan weet de markt meestal iets wat het model mist, zoals blessures of een reservestelftal.' : 'Voor deze wedstrijd is geen echte quotering beschikbaar.'}${k?.open ? ' Opening is de eerste quotering: ▼ betekent dat de uitkomst sindsdien waarschijnlijker is geworden.' : ''}</p>`);
 }
 const infoCard = (m) => card('Wedstrijd', facts([['Datum', date(m.date, 'long')], ['Aanvang', date(m.date, 'time')], ['Competitie', leagueOf(m.sport, m.league)?.name || m.title], ['Ronde', m.round && nl(m.round)], ['Locatie', [m.venue, m.city].filter(Boolean).join(', ')], ['Neutraal terrein', m.neutral && m.kind === 'teams' ? 'Ja' : null]]));
 

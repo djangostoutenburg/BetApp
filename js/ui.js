@@ -34,10 +34,10 @@ export const scoreOf = (m, s) => (!hasScore(m) ? '' : m.sport === 'tennis' ? set
 
 export function matchCard(m, extra = '') {
   const lost = (s, o) => (m.completed && o.winner && !s.winner ? 'lost' : '');
-  return html`<a class="match" href="${matchHref(m)}" data-match="${m.sport}/${m.league}/${m.id}">
+  return html`<div class="match" data-match="${m.sport}/${m.league}/${m.id}"><a class="mlink" href="${matchHref(m)}">
     <div class="meta"><span>${extra || (m.round && nl(m.round)) || m.city || ''}</span><span class="when ${m.state === 'in' ? 'live' : ''}">${statusText(m)}</span></div>
     ${[[m.home, m.away], [m.away, m.home]].map(([s, o]) => html`<div class="side ${lost(s, o)}">${logo(s)}<span class="nm">${s.name}</span><span class="sc">${scoreOf(m, s)}</span></div>`)}
-    <div data-tip><div class="tip mute">${m.state === 'post' ? '' : 'Voorspelling laden…'}</div></div></a>`;
+    </a><div class="right" data-tip><div class="tip mute">${m.state === 'post' ? '' : 'Laden…'}</div></div></div>`;
 }
 export function tip(m, p) {
   if (!p) return html`<div class="tip mute">${m.sport === 'cricket' ? 'Alleen programma, geen voorspelling' : 'Te weinig gegevens voor een voorspelling'}</div>`;
@@ -54,7 +54,7 @@ export function banner(m, mid, top, link = true) {
 }
 /** Uitgelichte wedstrijd op de startpagina. */
 export function feature(m, name) {
-  return html`<a class="feature" href="${matchHref(m)}" data-match="${m.sport}/${m.league}/${m.id}">${banner(m, html`${m.state === 'in' && hasScore(m) && m.home.score !== null ? `${m.home.score}-${m.away.score}` : date(m.date, 'time')}<small>${m.state === 'in' ? statusText(m) : date(m.date)}</small>`, html`<b>Uitgelicht</b><span>${name}</span>`, false)}<div class="fbody" data-tip><div class="tip mute">Voorspelling laden…</div></div></a>`;
+  return html`<div class="feature" data-match="${m.sport}/${m.league}/${m.id}"><a class="mlink" href="${matchHref(m)}">${banner(m, html`${m.state === 'in' && hasScore(m) && m.home.score !== null ? `${m.home.score}-${m.away.score}` : date(m.date, 'time')}<small>${m.state === 'in' ? statusText(m) : date(m.date)}</small>`, html`<b>Uitgelicht</b><span>${name}</span>`, false)}</a><div class="fbody" data-tip><div class="tip mute">Laden…</div></div></div>`;
 }
 
 const FACTOR = { attack: 'Aanval', defence: 'Verdediging', home: 'Thuisvoordeel', form: 'Vorm (laatste 5)', league: 'Niveau competitie' };
@@ -72,7 +72,7 @@ export function matrix(m, p) {
   const n = 6; const at = (h, a) => p.grid.find((c) => c.h === h && c.a === a)?.p || 0;
   const max = Math.max(...p.grid.map((c) => c.p));
   const idx = [...Array(n).keys()];
-  return html`<p class="small mute">Rijen: ${m.home.short}. Kolommen: ${m.away.short}. Hoe feller het blauw, hoe waarschijnlijker.</p>
+  return html`<p class="small mute">Rijen: ${m.home.short}. Kolommen: ${m.away.short}. Hoe voller het groen, hoe waarschijnlijker.</p>
   <table class="matrix"><thead><tr><th><span class="sr">Uitslag</span></th>${idx.map((a) => html`<th>${A + a}</th>`)}</tr></thead><tbody>${idx.map((h) => html`<tr><th>${H + h}</th>${idx.map((a) => { const q = at(H + h, A + a); const o = q / max; return html`<td title="${H + h}-${A + a}: ${num(q * 100)}%" style="background:rgb(var(--home-rgb)/${(0.05 + o * 0.95).toFixed(2)});${o > 0.55 ? 'color:#fff' : ''}">${q >= 0.005 ? pct(q) : ''}</td>`; })}</tr>`)}</tbody></table>`;
 }
 

@@ -16,6 +16,14 @@ export function setMatch(match, legs, p) {
 export const legsOf = (key) => slip().matches.find((x) => x.key === key)?.legs || [];
 export const count = () => slip().matches.reduce((n, m) => n + m.legs.length, 0);
 export const chance = (matches) => matches.reduce((p, m) => p * m.p, matches.length ? 1 : 0);
+/** Totale quotering. Echt als elke wedstrijd één keuze met een echte quotering heeft, anders berekend uit de kansen. */
+export function total(matches = slip().matches) {
+  const legs = matches.map((m) => (m.legs.length === 1 && m.legs[0].o > 1 ? m.legs[0] : null));
+  if (matches.length && legs.every(Boolean)) return { real: true, o: legs.reduce((x, l) => x * l.o, 1), src: [...new Set(legs.map((l) => l.src))] };
+  return { real: false, o: matches.length ? 1 / Math.max(chance(matches), 1e-9) : 0, src: [] };
+}
+/** Wat je zelf invult gaat voor; anders de echte quotering als die er is. */
+export const usedOdds = () => { const s = slip(), t = total(s.matches); return parse(s.odds) ?? (t.real ? Math.round(t.o * 100) / 100 : null); };
 export const parse = (t) => { const v = parseFloat(String(t ?? '').trim().replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : null; };
 /** Wat levert een inzet op, en wat gemiddeld als het model gelijk heeft? */
 export function value(p, odds, stake) {
@@ -23,7 +31,7 @@ export function value(p, odds, stake) {
   return { implied: 1 / odds, payout: stake * odds, expected: stake * (p * odds - 1), edge: p * odds - 1 };
 }
 export const bets = () => { const x = read(HIST, []); return Array.isArray(x) ? x : []; };
-export const saveBet = () => { const s = slip(), odds = parse(s.odds), stake = parse(s.stake); if (!s.matches.length || !(odds > 1) || !stake) return false; write(HIST, [{ id: Date.now(), matches: s.matches, p: chance(s.matches), odds, stake, status: 'open' }, ...bets()]); clearSlip(); return true; };
+export const saveBet = () => { const s = slip(), odds = usedOdds(), stake = parse(s.stake); if (!s.matches.length || !(odds > 1) || !stake) return false; write(HIST, [{ id: Date.now(), matches: s.matches, p: chance(s.matches), odds, stake, status: 'open' }, ...bets()]); clearSlip(); return true; };
 export const setStatus = (id, status) => write(HIST, bets().map((b) => (b.id === id ? { ...b, status } : b)));
 export const removeBet = (id) => write(HIST, bets().filter((b) => b.id !== id));
 export function totals(list) {

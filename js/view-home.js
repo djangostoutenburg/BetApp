@@ -5,13 +5,16 @@ import { SPORTS, FEATURED, sportOf, leagueOf } from './leagues.js';
 import { html, date, dayKey, addDays, keyDate, sourceDays } from './util.js';
 import { matchCard, feature, tip, skeleton, failure, note, logo, standingsTable, card } from './ui.js';
 import { favs } from './fav.js';
+import { bookFor } from './book.js';
+import { pickRow, source } from './picks.js';
 import { dartsDay, nextDay } from './darts-data.js';
 import { dartsTable } from './view-darts.js';
 
+const ICON = { soccer: '⚽', basketball: '🏀', darts: '🎯', tennis: '🎾', racing: '🏎️', football: '🏈', hockey: '🏒', baseball: '⚾', mma: '🥊', golf: '⛳', rugby: '🏉', volleyball: '🏐', 'field-hockey': '🏑', 'rugby-league': '🏉', lacrosse: '🥍', cricket: '🏏', 'australian-football': '🏉' };
 const calendarSport = (s) => ['racing', 'golf', 'mma'].includes(s);
 
 function sportChips(cur, href, all = true) {
-  return html`<div class="chips" role="group" aria-label="Sport">${all ? html`<a class="chip" href="${href('')}" ${cur ? '' : html`aria-current="true"`}>Alles</a>` : ''}${SPORTS.map((s) => html`<a class="chip" href="${href(s.id)}" ${cur === s.id ? html`aria-current="true"` : ''}>${s.name}</a>`)}${all ? html`<a class="chip" href="#/meer/Handball">Meer sporten</a>` : ''}</div>`;
+  return html`<div class="chips sports" role="group" aria-label="Sport">${all ? html`<a class="chip" href="${href('')}" ${cur ? '' : html`aria-current="true"`}><span aria-hidden="true">⭐</span>Alles</a>` : ''}${SPORTS.map((s) => html`<a class="chip" href="${href(s.id)}" ${cur === s.id ? html`aria-current="true"` : ''}><span aria-hidden="true">${ICON[s.id] || ''}</span>${s.name}</a>`)}${all ? html`<a class="chip" href="#/meer/Handball"><span aria-hidden="true">➕</span>Meer</a>` : ''}</div>`;
 }
 
 const fieldCard = (f) => html`<a class="match" href="#/veld/${f.sport}/${f.league}/${f.id}/${new Date(f.date).toISOString().slice(0, 10).replaceAll('-', '')}"><div class="meta"><span>${[f.city, f.country].filter(Boolean).join(', ')}</span><span class="${f.state === 'in' ? 'live' : ''}">${f.state === 'in' ? 'Bezig' : f.state === 'post' ? 'Afgelopen' : 'Gepland'}</span></div><h3>${f.name}</h3><div class="tip"><span>${dayKey(f.date) === dayKey(f.end) ? date(f.date) : `${date(f.date, 'short')} t/m ${date(f.end, 'short')}`}</span></div></a>`;
@@ -22,7 +25,7 @@ function lazyTips(root, byKey, alive) {
     if (!en.isIntersecting) return;
     io.unobserve(en.target);
     const m = byKey.get(en.target.dataset.match), box = en.target.querySelector('[data-tip]');
-    try { const { pred } = await predictMatch(m); if (alive()) box.innerHTML = tip(m, pred?.pre ? { ...pred, ...(m.state === 'post' ? pred.pre : {}) } : pred); } catch { if (alive()) box.innerHTML = html`<div class="tip mute">Voorspelling nu niet beschikbaar</div>`; }
+    try { const [{ pred }, book] = await Promise.all([predictMatch(m), bookFor(m)]); if (!alive()) return; if (m.state === 'pre' && pred) box.innerHTML = html`${pickRow(m, pred, book, en.target.className === 'feature')}<div class="src ${book ? 'real' : ''}">${source(book)}</div>`; else box.innerHTML = tip(m, pred?.pre ? { ...pred, ...(m.state === 'post' ? pred.pre : {}) } : pred); } catch { if (alive()) box.innerHTML = html`<div class="tip mute">Voorspelling nu niet beschikbaar</div>`; }
   }), { rootMargin: '150px' });
   return (el) => el.querySelectorAll('[data-match]').forEach((c) => byKey.has(c.dataset.match) && io.observe(c));
 }
@@ -32,7 +35,7 @@ export async function home(el, { sport, day }, alive) {
   const s = sportOf(sport);
   const to = (sp, d = day) => `#/${sp ? `sport/${sp}` : 'dag'}/${d}`;
   const cal = s && calendarSport(s.id);
-  el.innerHTML = html`<div class="mast"><h1>${s ? s.name : 'Voorspellingen'}</h1><p class="mute">${cal ? 'Alle evenementen vanaf deze maand.' : day === today ? 'Wat staat er vandaag op het programma, en wie wint er volgens het model?' : date(keyDate(day), 'long')}</p>
+  el.innerHTML = html`<div class="mast"><h1>${s ? s.name : 'Wedstrijden'}</h1><p class="mute">${cal ? 'Alle evenementen vanaf deze maand.' : day === today ? 'Tik op een quotering om hem op je bon te zetten. Het percentage is de kans volgens het model.' : date(keyDate(day), 'long')}</p>
     ${sportChips(sport, (x) => to(x))}
     ${cal ? '' : html`<div class="row" style="margin-top:8px;flex-wrap:nowrap"><div class="chips" role="group" aria-label="Dag">${[-2, -1, 0, 1, 2, 3, 4, 5, 6].map((n) => { const k = addDays(today, n); return html`<a class="chip day" href="${to(sport, k)}" ${k === day ? html`aria-current="true"` : ''}><small>${n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : n === -1 ? 'Gisteren' : date(keyDate(k), 'wd')}</small>${date(keyDate(k), 'short')}</a>`; })}<label class="chip day"><small>Datum</small><input type="date" id="day" value="${day}" aria-label="Andere datum"></label></div></div>`}</div>
     <div id="top"></div><div id="fav"></div><div id="out">${skeleton(3)}</div>`;
@@ -57,7 +60,7 @@ export async function home(el, { sport, day }, alive) {
     try {
       if (sp === 'darts') {
         const ms = await dartsDay(day); add(ms); shown += ms.length;
-        if (ms.length) { slots[i] = html`<section class="league"><header><h2>${ms[0].title}</h2><a class="small" href="#/standen/darts">Ranglijst</a></header><div class="matches">${ms.map((m) => matchCard(m))}</div></section>`; if (!queued) { queued = true; setTimeout(paint, 60); } } else if (s) { const n = await nextDay().catch(() => null); if (n > day) next.add(n); }
+        if (ms.length) { slots[i] = html`<section class="league panel"><header><h2>${ms[0].title}</h2><a class="small" href="#/standen/darts">Ranglijst</a></header><div class="matches">${ms.map((m) => matchCard(m))}</div></section>`; if (!queued) { queued = true; setTimeout(paint, 60); } } else if (s) { const n = await nextDay().catch(() => null); if (n > day) next.add(n); }
         return;
       }
       const sbs = await Promise.allSettled((cal ? months : sourceDays(day)).map((d) => (cal ? api.month : api.scoreboard)(sp, id, d)));
@@ -81,7 +84,7 @@ export async function home(el, { sport, day }, alive) {
       }
       shown += count;
       if (count) {
-        slots[i] = html`<section class="league"><header><h2>${lg.name} <span class="mute small" style="font-weight:400">${lg.country}</span></h2>${['mma', 'golf'].includes(sp) ? '' : html`<a class="small" href="#/standen/${sp}/${id}">${sp === 'tennis' ? 'Ranglijst' : 'Stand'}</a>`}</header><div class="matches">${body}</div></section>`;
+        slots[i] = html`<section class="league panel"><header><h2>${lg.name} <span class="mute small" style="font-weight:400">${lg.country}</span></h2>${['mma', 'golf'].includes(sp) ? '' : html`<a class="small" href="#/standen/${sp}/${id}">${sp === 'tennis' ? 'Ranglijst' : 'Stand'}</a>`}</header><div class="matches">${body}</div></section>`;
         if (!queued) { queued = true; setTimeout(paint, 60); }
       }
     } catch { failed++; }
@@ -102,7 +105,7 @@ async function favourites(el, add, watch, alive) {
   }));
   if (!alive()) return;
   const uniq = new Map(rows.filter((r) => r.m).map((r) => [r.m.id, r.m])); add([...uniq.values()]);
-  el.innerHTML = html`<section class="league"><header><h2>Jouw clubs</h2></header><div class="matches">${[...uniq.values()].map((m) => matchCard(m, `${date(m.date)}${leagueOf(m.sport, m.league) ? `, ${leagueOf(m.sport, m.league).name}` : ''}`))}</div><p class="row">${rows.filter((r) => r.t).map(({ t }) => html`<a class="chip" href="#/club/${t.sport}/${t.league}/${t.id}/${encodeURIComponent(t.name)}">${logo(t)} ${t.name}</a>`)}</p></section>`;
+  el.innerHTML = html`<section class="league panel"><header><h2>Jouw clubs</h2></header><div class="matches">${[...uniq.values()].map((m) => matchCard(m, `${date(m.date)}${leagueOf(m.sport, m.league) ? `, ${leagueOf(m.sport, m.league).name}` : ''}`))}</div><p class="row">${rows.filter((r) => r.t).map(({ t }) => html`<a class="chip" href="#/club/${t.sport}/${t.league}/${t.id}/${encodeURIComponent(t.name)}">${logo(t)} ${t.name}</a>`)}</p></section>`;
   watch(el);
 }
 
