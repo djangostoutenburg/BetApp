@@ -4,7 +4,7 @@ import { predictMatch, predictRace } from './data.js';
 import { predictLeaderboard, impliedFromDecimal, americanToDecimal, overLine } from './model.js';
 import { leagueOf, sportOf } from './leagues.js';
 import { html, date, pct, num, signed, nl } from './util.js';
-import { logo, bar, statusText, hasScore, scoreOf, teamHref, matchHref, fromCompact, factors, matrix, odds, gameRow, formDots, compare, facts, card, skeleton, note, failure, news, standingsTable } from './ui.js';
+import { logo, bar, banner, statusText, hasScore, scoreOf, matchHref, fromCompact, factors, matrix, odds, gameRow, formDots, compare, facts, card, skeleton, note, failure, news, standingsTable } from './ui.js';
 import { dartsDay } from './darts-data.js';
 import { darter, dartsPath } from './view-darts.js';
 import { dossier } from './view-profile.js';
@@ -47,9 +47,9 @@ export async function match(el, params, alive) {
   const { m, sum, siblings } = data;
   document.title = `${m.home.short} - ${m.away.short} | BetApp`;
   const lg = leagueOf(m.sport, m.league);
-  const team = (s) => html`<a class="team" href="${teamHref(m, s)}">${logo(s, s.person ? 'big photo' : 'big')}<strong>${s.name}</strong>${s.record ? html`<span class="small mute num">${s.record}</span>` : ''}</a>`;
-  el.innerHTML = html`<article><div class="card hero"><div class="between row small mute"><span>${[m.sport === 'tennis' || m.sport === 'mma' ? m.title : lg?.name, m.round && nl(m.round)].filter(Boolean).join(' · ')}</span><span>${date(m.date)} · ${date(m.date, 'time')}</span></div>
-    <div class="versus">${team(m.home)}<div class="mid">${m.sport === 'cricket' && hasScore(m) ? html`<span style="font-size:1.3rem">${m.home.text || '–'}<br>${m.away.text || '–'}</span>` : hasScore(m) && m.sport !== 'tennis' && m.sport !== 'mma' ? `${m.home.score ?? 0}-${m.away.score ?? 0}` : m.state === 'pre' ? date(m.date, 'time') : m.sport === 'tennis' && m.completed && m.home.sets.length ? setsWon(m) : '–'}<small class="${m.state === 'in' ? 'live' : ''}">${m.state === 'pre' ? date(m.date) : statusText(m)}</small>${m.sport === 'tennis' && hasScore(m) ? html`<small class="num">${scoreOf(m, m.home)}<br>${scoreOf(m, m.away)}</small>` : ''}${m.completed && (m.sport === 'mma' || m.sport === 'tennis') ? html`<small>Winnaar: ${m.home.winner ? m.home.name : m.away.winner ? m.away.name : 'geen'}</small>` : ''}</div>${team(m.away)}</div><div id="pred"><p class="mute">Voorspelling berekenen…</p></div></div>
+  const mid = html`${m.sport === 'cricket' && hasScore(m) ? html`<span style="font-size:1.3rem">${m.home.text || '–'}<br>${m.away.text || '–'}</span>` : hasScore(m) && m.sport !== 'tennis' && m.sport !== 'mma' ? `${m.home.score ?? 0}-${m.away.score ?? 0}` : m.state === 'pre' ? date(m.date, 'time') : m.sport === 'tennis' && m.completed && m.home.sets.length ? setsWon(m) : '–'}<small class="${m.state === 'in' ? 'live' : ''}">${m.state === 'pre' ? date(m.date) : statusText(m)}</small>${m.sport === 'tennis' && hasScore(m) ? html`<small class="num">${scoreOf(m, m.home)}<br>${scoreOf(m, m.away)}</small>` : ''}${m.completed && (m.sport === 'mma' || m.sport === 'tennis') ? html`<small>Winnaar: ${m.home.winner ? m.home.name : m.away.winner ? m.away.name : 'geen'}</small>` : ''}`;
+  const top = html`<span>${[m.sport === 'tennis' || m.sport === 'mma' || m.sport === 'darts' ? m.title : lg?.name, m.round && nl(m.round)].filter(Boolean).join(' · ')}</span><span>${date(m.date)} · ${date(m.date, 'time')}</span>`;
+  el.innerHTML = html`<article><div class="card hero">${banner(m, mid, top)}<div id="pred" class="pad"><p class="mute">Voorspelling berekenen…</p></div></div>
     <div class="tabs" role="tablist"></div><div id="tab" role="tabpanel"></div></article>`;
   const box = el.querySelector('#pred');
   let r = {}; try { r = await predictMatch(m); } catch (e) { console.warn(e); r = { failed: true }; }
@@ -178,7 +178,7 @@ export async function fieldView(el, { sport, league, id, when }, alive) {
   if (!ev) { el.innerHTML = note('Dit evenement is niet gevonden.'); return; }
   const f = P.field(ev, sport, league), golf = sport === 'golf';
   document.title = `${f.name} | BetApp`;
-  const head = html`<div class="card hero"><div class="between row small mute"><span>${leagueOf(sport, league)?.name}</span><span class="${f.state === 'in' ? 'live' : ''}">${f.state === 'in' ? 'Bezig' : f.state === 'post' ? 'Afgelopen' : 'Gepland'}</span></div><h1 style="margin-top:8px">${f.name}</h1><p class="mute">${[f.venue, f.city, f.country].filter(Boolean).join(', ')}${f.venue || f.city ? ' · ' : ''}${date(f.date, 'short')} t/m ${date(f.end, 'full')}</p></div>`;
+  const head = html`<div class="card hero solid"><div class="between row small mute"><span>${leagueOf(sport, league)?.name}</span><span class="${f.state === 'in' ? 'live' : ''}">${f.state === 'in' ? 'Bezig' : f.state === 'post' ? 'Afgelopen' : 'Gepland'}</span></div><h1 style="margin-top:8px">${f.name}</h1><p class="mute">${[f.venue, f.city, f.country].filter(Boolean).join(', ')}${f.venue || f.city ? ' · ' : ''}${date(f.date, 'short')} t/m ${date(f.end, 'full')}</p></div>`;
   const link = (x) => html`<a class="side" style="text-decoration:none" href="#/sporter/${sport}/${league}/${x.id}/${encodeURIComponent(x.name)}">${logo(x)}<span class="nm">${x.name}</span></a>`;
   let pred = '', note_ = '';
   if (golf) {

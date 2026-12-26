@@ -1,5 +1,5 @@
 // Bouwstenen die op meer schermen terugkomen.
-import { html, raw, date, pct, num, signed, safeUrl, nl } from './util.js';
+import { html, raw, date, pct, num, signed, safeUrl, nl, clubColors } from './util.js';
 import { fairOdds } from './model.js';
 
 export const initials = (n) => String(n || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
@@ -35,14 +35,26 @@ export const scoreOf = (m, s) => (!hasScore(m) ? '' : m.sport === 'tennis' ? set
 export function matchCard(m, extra = '') {
   const lost = (s, o) => (m.completed && o.winner && !s.winner ? 'lost' : '');
   return html`<a class="match" href="${matchHref(m)}" data-match="${m.sport}/${m.league}/${m.id}">
-    <div class="meta"><span>${extra || (m.round && nl(m.round)) || m.city || ''}</span><span class="${m.state === 'in' ? 'live' : ''}">${statusText(m)}</span></div>
+    <div class="meta"><span>${extra || (m.round && nl(m.round)) || m.city || ''}</span><span class="when ${m.state === 'in' ? 'live' : ''}">${statusText(m)}</span></div>
     ${[[m.home, m.away], [m.away, m.home]].map(([s, o]) => html`<div class="side ${lost(s, o)}">${logo(s)}<span class="nm">${s.name}</span><span class="sc">${scoreOf(m, s)}</span></div>`)}
     <div data-tip><div class="tip mute">${m.state === 'post' ? '' : 'Voorspelling laden…'}</div></div></a>`;
 }
 export function tip(m, p) {
   if (!p) return html`<div class="tip mute">${m.sport === 'cricket' ? 'Alleen programma, geen voorspelling' : 'Te weinig gegevens voor een voorspelling'}</div>`;
   const best = p.home >= p.away && p.home >= p.draw ? [m.home.short, p.home] : p.away >= p.draw ? [m.away.short, p.away] : ['Gelijkspel', p.draw];
-  return html`${bar(p)}<div class="tip"><b>${best[0]} ${pct(best[1])}</b><span class="mute num">${p.draw ? `${pct(p.home)} · ${pct(p.draw)} · ${pct(p.away)}` : `${pct(p.home)} · ${pct(p.away)}`}</span></div>`;
+  const cell = (v) => html`<span class="${v === best[1] ? 'top' : ''}">${pct(v)}</span>`;
+  return html`${bar(p)}<div class="trio" aria-hidden="true">${cell(p.home)}${p.draw ? cell(p.draw) : ''}${cell(p.away)}</div><span class="sr">Favoriet: ${best[0]} ${pct(best[1])}</span>`;
+}
+
+/** Kop in clubkleuren met schuine scheidslijn. mid is het middenstuk (tijd of stand). */
+export function banner(m, mid, top, link = true) {
+  const [c1, c2] = clubColors(m.home, m.away);
+  const team = (s) => html`<${raw(link ? 'a' : 'span')} class="team" ${link ? html`href="${teamHref(m, s)}"` : ''}><span class="crest ${s.person ? 'round' : ''}">${logo(s, s.person ? 'big photo' : 'big')}</span><strong>${s.name}</strong>${s.record ? html`<span class="small num">${s.record}</span>` : ''}</${raw(link ? 'a' : 'span')}>`;
+  return html`<div class="banner" style="--c1:${c1};--c2:${c2}"><div class="row between small bt">${top}</div><div class="versus">${team(m.home)}<div class="mid">${mid}</div>${team(m.away)}</div></div>`;
+}
+/** Uitgelichte wedstrijd op de startpagina. */
+export function feature(m, name) {
+  return html`<a class="feature" href="${matchHref(m)}" data-match="${m.sport}/${m.league}/${m.id}">${banner(m, html`${m.state === 'in' && hasScore(m) && m.home.score !== null ? `${m.home.score}-${m.away.score}` : date(m.date, 'time')}<small>${m.state === 'in' ? statusText(m) : date(m.date)}</small>`, html`<b>Uitgelicht</b><span>${name}</span>`, false)}<div class="fbody" data-tip><div class="tip mute">Voorspelling laden…</div></div></a>`;
 }
 
 const FACTOR = { attack: 'Aanval', defence: 'Verdediging', home: 'Thuisvoordeel', form: 'Vorm (laatste 5)', league: 'Niveau competitie' };

@@ -3,7 +3,7 @@ import * as P from './parse.js';
 import { predictMatch, table } from './data.js';
 import { SPORTS, FEATURED, sportOf, leagueOf } from './leagues.js';
 import { html, date, dayKey, addDays, keyDate, sourceDays } from './util.js';
-import { matchCard, tip, skeleton, failure, note, logo, standingsTable, card } from './ui.js';
+import { matchCard, feature, tip, skeleton, failure, note, logo, standingsTable, card } from './ui.js';
 import { favs } from './fav.js';
 import { dartsDay, nextDay } from './darts-data.js';
 import { dartsTable } from './view-darts.js';
@@ -32,10 +32,10 @@ export async function home(el, { sport, day }, alive) {
   const s = sportOf(sport);
   const to = (sp, d = day) => `#/${sp ? `sport/${sp}` : 'dag'}/${d}`;
   const cal = s && calendarSport(s.id);
-  el.innerHTML = html`<h1>${s ? s.name : 'Voorspellingen'}</h1><p class="mute">${cal ? 'Alle evenementen vanaf deze maand.' : day === today ? 'Wat staat er vandaag op het programma, en wie wint er volgens het model?' : date(keyDate(day), 'long')}</p>
+  el.innerHTML = html`<div class="mast"><h1>${s ? s.name : 'Voorspellingen'}</h1><p class="mute">${cal ? 'Alle evenementen vanaf deze maand.' : day === today ? 'Wat staat er vandaag op het programma, en wie wint er volgens het model?' : date(keyDate(day), 'long')}</p>
     ${sportChips(sport, (x) => to(x))}
-    ${cal ? '' : html`<div class="row" style="margin-top:8px;flex-wrap:nowrap"><div class="chips" role="group" aria-label="Dag">${[-2, -1, 0, 1, 2, 3, 4, 5, 6].map((n) => { const k = addDays(today, n); return html`<a class="chip day" href="${to(sport, k)}" ${k === day ? html`aria-current="true"` : ''}><small>${n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : n === -1 ? 'Gisteren' : date(keyDate(k), 'wd')}</small>${date(keyDate(k), 'short')}</a>`; })}</div></div><p><label class="small mute">Andere datum <input class="field" style="width:auto" type="date" id="day" value="${day}"></label></p>`}
-    <div id="fav"></div><div id="out">${skeleton(3)}</div>`;
+    ${cal ? '' : html`<div class="row" style="margin-top:8px;flex-wrap:nowrap"><div class="chips" role="group" aria-label="Dag">${[-2, -1, 0, 1, 2, 3, 4, 5, 6].map((n) => { const k = addDays(today, n); return html`<a class="chip day" href="${to(sport, k)}" ${k === day ? html`aria-current="true"` : ''}><small>${n === 0 ? 'Vandaag' : n === 1 ? 'Morgen' : n === -1 ? 'Gisteren' : date(keyDate(k), 'wd')}</small>${date(keyDate(k), 'short')}</a>`; })}<label class="chip day"><small>Datum</small><input type="date" id="day" value="${day}" aria-label="Andere datum"></label></div></div>`}</div>
+    <div id="top"></div><div id="fav"></div><div id="out">${skeleton(3)}</div>`;
   el.querySelector('#day')?.addEventListener('change', (ev) => { if (ev.target.value) location.hash = to(sport, ev.target.value); });
   const out = el.querySelector('#out');
   const byKey = new Map(), watch = lazyTips(el, byKey, alive);
@@ -46,8 +46,13 @@ export async function home(el, { sport, day }, alive) {
   const now = new Date();
   const months = [0, 1, 2, 3].map((n) => dayKey(new Date(now.getFullYear(), now.getMonth() + n, 1, 12)).slice(0, 7).replace('-', ''));
   const next = new Set(); let failed = 0, shown = 0;
+  const order = new Map(leagues.map((l, i) => [`${l.sp}/${l.id}`, i]));
   const slots = leagues.map(() => ''); let queued = false;
-  const paint = () => { queued = false; if (!alive()) return; const all = slots.filter(Boolean); if (all.length) { out.innerHTML = all.map(String).join(''); watch(out); } };
+  const paint = () => { queued = false; if (!alive()) return; const all = slots.filter(Boolean); if (all.length) { out.innerHTML = all.map(String).join(''); watch(out); }
+    // topper: live of nog te spelen, uit de eerste competitie met programma, met de sterkste ploegen
+    const open = [...byKey.values()].filter((m) => m.state !== 'post' && order.has(`${m.sport}/${m.league}`)), rank = (m) => order.get(`${m.sport}/${m.league}`), wins = (m) => [m.home, m.away].reduce((n, x) => n + (parseInt(x.record, 10) || 0), 0);
+    const best = open.sort((a, b) => rank(a) - rank(b) || wins(b) - wins(a))[0], box = el.querySelector('#top');
+    if (best && !cal && box.dataset.id !== best.id) { box.dataset.id = best.id; box.innerHTML = feature(best, leagueOf(best.sport, best.league)?.name); watch(box); } };
   await Promise.all(leagues.map(async ({ sp, id, lg, sport: so }, i) => {
     try {
       if (sp === 'darts') {

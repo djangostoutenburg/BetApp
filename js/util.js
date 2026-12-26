@@ -21,6 +21,16 @@ export function sourceDays(key) {
   return [...new Set([new Date(y, m - 1, d, 0, 0), new Date(y, m - 1, d, 23, 59)].map((x) => dayKey(x, 'America/New_York').replaceAll('-', '')))];
 }
 
+const lum = (h) => { const [r, g, b] = [0, 2, 4].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const darken = (h) => { let x = h; for (let i = 0; i < 40 && lum(x) > 0.14; i++) x = [0, 2, 4].map((k) => Math.round(parseInt(x.slice(k, k + 2), 16) * 0.94).toString(16).padStart(2, '0')).join(''); return x; }; // witte tekst blijft leesbaar
+const dist = (a, b) => Math.hypot(...[0, 2, 4].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
+/** Achtergrondkleuren voor twee clubs: herkenbaar, donker genoeg voor witte tekst en onderling verschillend. */
+export function clubColors(h, a) {
+  const pick = (s, fb) => [s?.color, s?.alt].filter((c) => /^[0-9a-f]{6}$/i.test(c || '') && lum(c) < 0.75 && lum(c) > 0.004).map(darken).concat(fb);
+  const H = pick(h, '1b479f')[0], A = pick(a, 'a33f17');
+  return [H, A.find((c) => dist(c, H) > 70) || '2b3a47'].map((c) => `#${c}`);
+}
+
 export const pct = (p) => (p > 0 && p < 0.01 ? '<1%' : p > 0.99 && p < 1 ? '>99%' : `${Math.round(p * 100)}%`);
 export const num = (x, d = 1) => Number(x).toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const signed = (x, d = 0) => (x > 0 ? '+' : '') + num(x, d);

@@ -14,7 +14,7 @@ export function side(c) {
   const o = c?.team || c?.athlete || c?.roster || {};
   return {
     id: String(c?.id ?? o.id ?? ''), person: !c?.team, name: o.displayName || o.fullName || o.name || 'Nog onbekend', short: o.shortDisplayName || o.shortName || o.displayName || o.name || 'Nog onbekend', abbr: o.abbreviation || '',
-    logo: logoOf(o), country: o.flag?.alt || null, score: score(c?.score), winner: c?.winner === true || c?.winner === 'true', text: typeof c?.score === 'string' && /[/(]/.test(c.score) ? c.score.replace(/ ?\(.*$/, '') : null, record: record(c), form: typeof c?.form === 'string' ? c.form : null,
+    logo: logoOf(o), color: o.color || null, alt: o.alternateColor || null, country: o.flag?.alt || null, score: score(c?.score), winner: c?.winner === true || c?.winner === 'true', text: typeof c?.score === 'string' && /[/(]/.test(c.score) ? c.score.replace(/ ?\(.*$/, '') : null, record: record(c), form: typeof c?.form === 'string' ? c.form : null,
     sets: list(c?.linescores).map((l) => ({ v: l.value, tb: l.tiebreak })),
   };
 }
