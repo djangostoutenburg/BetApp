@@ -70,3 +70,24 @@ test('namen, maten en dagen', () => {
   assert.equal(metric.height("6' 9\""), '206 cm'); assert.equal(metric.weight('250 lbs'), '113 kg');
   assert.equal(addDays('2026-12-31', 1), '2027-01-01'); assert.ok(sourceDays('2026-12-26').includes('20261226'));
 });
+
+test('dartsuitslagen worden uit tekst gelezen', async () => {
+  const D = await import('../js/darts.js');
+  const ev = (strResult) => ({ idEvent: '9', strEvent: 'WK', dateEvent: '2026-12-23', strResult });
+  const a = D.parseEvent(ev('Afternoon Session (1230 GMT)\r\n1 Niko Springer 3-1 Ryuta Arihara (3-0, 1-3, 3-0, 3-2)\r\n2 Luke Woodhouse 2-4 Man Lok Leung (2-3, 3-0 2-4)\r\n\r\nEvening Session (1900 GMT)\r\n3 Luke Littler v Scott Williams'));
+  assert.deepEqual(a.map((m) => [m.home, m.hs, m.as, m.away]), [['Niko Springer', 3, 1, 'Ryuta Arihara'], ['Luke Woodhouse', 2, 4, 'Man Lok Leung'], ['Luke Littler', null, null, 'Scott Williams']]);
+  assert.equal(a[0].date, '2026-12-23T12:30:00.000Z'); assert.equal(a[2].date, '2026-12-23T19:00:00.000Z'); assert.equal(a[2].round, 'Evening Session');
+  assert.deepEqual(D.parseEvent({ strResult: null }), []);
+});
+test('dartsbeoordeling: winnaar stijgt, toekomst telt niet, gelijkspel telt niet', async () => {
+  const D = await import('../js/darts.js');
+  const ms = Array.from({ length: 10 }, (_, i) => ({ date: `2026-01-${String(i + 1).padStart(2, '0')}T12:00:00Z`, home: 'Anna Aa', away: 'Bob Bb', hs: 6, as: 3 }));
+  const p = D.rate(ms); assert.ok(p.get('anna-aa').elo > 1500); assert.ok(D.predict(p, 'Anna Aa', 'Bob Bb').pred.home > 0.6);
+  assert.equal(D.rate(ms, '2026-01-03T00:00:00Z').get('anna-aa').n, 2);
+  assert.equal(D.rate([{ ...ms[0], hs: 2, as: 2 }]).size, 0);
+  assert.equal(D.predict(p, 'Anna Aa', 'Onbekende Speler').pred, null);
+});
+test('stand zonder scores wordt niet als nul meegerekend', () => {
+  const d = { standings: { entries: [{ team: { id: '1', displayName: 'A' }, stats: [{ name: 'gamesPlayed', value: 20 }, { name: 'wins', value: 12 }] }] } };
+  assert.deepEqual(P.standings(d).table, {});
+});

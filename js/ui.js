@@ -15,7 +15,7 @@ export function fixImages(root) {
     const s = document.createElement('span'); s.className = `${i.className} txt`; s.setAttribute('aria-hidden', 'true'); s.textContent = i.dataset.ini || '?'; i.replaceWith(s);
   }, true);
 }
-export const teamHref = (m, s) => (s.person ? `#/sporter/${m.sport}/${m.league}/${s.id}/${encodeURIComponent(s.name)}` : `#/club/${m.sport}/${m.league}/${s.id}/${encodeURIComponent(s.name)}`);
+export const teamHref = (m, s) => (s.person && m.sport === 'darts' ? `#/darter/${s.id}` : s.person ? `#/sporter/${m.sport}/${m.league}/${s.id}/${encodeURIComponent(s.name)}` : `#/club/${m.sport}/${m.league}/${s.id}/${encodeURIComponent(s.name)}`);
 const compact = (d) => new Date(d).toISOString().slice(0, 16).replace(/[-:]/g, '');
 export const matchHref = (m) => `#/wedstrijd/${m.sport}/${m.league}/${m.eventId}/${m.id}/${compact(m.date)}`;
 export const fromCompact = (s) => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(9, 11)}:${s.slice(11, 13)}Z`;
@@ -28,9 +28,9 @@ export function statusText(m) {
   if (m.state === 'post') return 'Afgelopen';
   return date(m.date, 'time');
 }
-export const hasScore = (m) => m.state !== 'pre' && (m.home.score !== null || m.home.sets.length > 0) && !/POSTPONED|CANCEL/.test(m.statusName);
+export const hasScore = (m) => m.state !== 'pre' && (m.home.score !== null || m.home.text || m.home.sets.length > 0) && !/POSTPONED|CANCEL/.test(m.statusName);
 const sets = (s) => s.sets.map((x) => x.v).join(' ');
-export const scoreOf = (m, s) => (!hasScore(m) ? '' : m.sport === 'tennis' ? sets(s) : m.sport === 'mma' ? (s.winner ? 'Winst' : '') : s.score ?? '');
+export const scoreOf = (m, s) => (!hasScore(m) ? '' : m.sport === 'tennis' ? sets(s) : m.sport === 'mma' ? (s.winner ? 'Winst' : '') : s.text ?? s.score ?? '');
 
 export function matchCard(m, extra = '') {
   const lost = (s, o) => (m.completed && o.winner && !s.winner ? 'lost' : '');
@@ -40,7 +40,7 @@ export function matchCard(m, extra = '') {
     <div data-tip><div class="tip mute">${m.state === 'post' ? '' : 'Voorspelling laden…'}</div></div></a>`;
 }
 export function tip(m, p) {
-  if (!p) return html`<div class="tip mute">Te weinig gegevens voor een voorspelling</div>`;
+  if (!p) return html`<div class="tip mute">${m.sport === 'cricket' ? 'Alleen programma, geen voorspelling' : 'Te weinig gegevens voor een voorspelling'}</div>`;
   const best = p.home >= p.away && p.home >= p.draw ? [m.home.short, p.home] : p.away >= p.draw ? [m.away.short, p.away] : ['Gelijkspel', p.draw];
   return html`${bar(p)}<div class="tip"><b>${best[0]} ${pct(best[1])}</b><span class="mute num">${p.draw ? `${pct(p.home)} · ${pct(p.draw)} · ${pct(p.away)}` : `${pct(p.home)} · ${pct(p.away)}`}</span></div>`;
 }
@@ -82,7 +82,7 @@ export const note = (t) => html`<p class="note">${t}</p>`;
 export const failure = (what) => html`<div class="note" role="alert"><p><b>${what} kon niet worden geladen.</b> Controleer je verbinding en probeer het opnieuw.</p><button class="btn" data-retry>Opnieuw proberen</button></div>`;
 export const news = (arts) => { const a = (arts || []).filter((x) => x.headline && safeUrl(x.links?.web?.href)).slice(0, 6); return a.length ? html`<ul class="list">${a.map((x) => html`<li><a lang="en" href="${safeUrl(x.links.web.href)}" target="_blank" rel="noopener noreferrer">${x.headline}</a><div class="small mute">${date(x.published || x.lastModified, 'full')} · ESPN, Engels</div></li>`)}</ul>` : ''; };
 export function standingsTable(g, sport, league, mark = [], limit) {
-  const race = g.rows[0]?.person, soc = sport === 'soccer' || sport === 'rugby' || sport === 'australian-football' || sport === 'hockey';
+  const race = g.rows[0]?.person, soc = sport === 'soccer' || sport === 'rugby' || sport === 'australian-football' || sport === 'hockey' || sport === 'rugby-league' || sport === 'cricket';
   const draws = g.rows.some((r) => r.t), otl = g.rows.some((r) => r.otl);
   return html`<div class="scroll"><table><thead><tr><th class="l">#</th><th class="l">${race ? 'Coureur' : 'Ploeg'}</th>${race ? '' : html`<th title="Gespeeld">G</th><th class="opt" title="Gewonnen">W</th>${draws ? html`<th class="opt" title="Gelijk">=</th>` : ''}<th class="opt" title="Verloren">V</th>${otl ? html`<th class="opt" title="Verloren na verlenging">VV</th>` : ''}<th title="Saldo">+/-</th>`}<th>${race || soc ? 'Punten' : 'Winst'}</th></tr></thead><tbody>
   ${g.rows.slice(0, limit).map((r, i) => html`<tr class="${mark.includes(r.id) ? 'mark' : ''}"><td class="l">${r.rank || i + 1}</td><td class="l"><a class="side" style="text-decoration:none" href="${teamHref({ sport, league }, r)}">${logo(r)}<span class="nm">${r.name}</span></a></td>${race ? '' : html`<td>${r.gp}</td><td class="opt">${r.w}</td>${draws ? html`<td class="opt">${r.t}</td>` : ''}<td class="opt">${r.l}</td>${otl ? html`<td class="opt">${r.otl}</td>` : ''}<td>${signed(r.gf - r.ga)}</td>`}<td><b>${race || soc ? r.pts ?? 0 : r.gp ? pct(r.w / r.gp) : '–'}</b></td></tr>`)}</tbody></table></div>`;

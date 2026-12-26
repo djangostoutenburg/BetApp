@@ -1,6 +1,7 @@
 import { home, tables, more } from './view-home.js';
 import { match, fieldView } from './view-match.js';
 import { club, athlete, search, profile } from './view-profile.js';
+import { darter } from './view-darts.js';
 import { own, explain } from './view-tools.js';
 import { failure, fixImages, note } from './ui.js';
 
@@ -10,6 +11,7 @@ const ROUTES = {
   '': [home, [], 'home'], dag: [home, ['day'], 'home'], sport: [home, ['sport', 'day'], 'home'], meer: [more, ['sport', 'day'], 'home'],
   wedstrijd: [match, ['sport', 'league', 'event', 'id', 'when'], 'home'], veld: [fieldView, ['sport', 'league', 'id', 'when'], 'home'],
   standen: [tables, ['sport', 'league'], 'standen'], club: [club, ['sport', 'league', 'id', 'name'], ''], sporter: [athlete, ['sport', 'league', 'id', 'name'], ''], profiel: [profile, ['name'], ''],
+  darter: [darter, ['id'], ''],
   zoek: [search, ['q'], 'zoek'], eigen: [own, ['a', 'b'], 'eigen'], uitleg: [explain, [], 'uitleg'],
 };
 const TITLES = { standen: 'Standen', zoek: 'Zoeken', eigen: 'Zelf berekenen', uitleg: 'Uitleg' };

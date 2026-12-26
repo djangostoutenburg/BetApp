@@ -6,19 +6,20 @@ import { leagueOf, sportOf } from './leagues.js';
 import { html, date, num, nl, metric, safeUrl, sameName } from './util.js';
 import { logo, facts, card, skeleton, note, failure, news, gameRow, formDots, matchCard } from './ui.js';
 import { fights } from './view-match.js';
+import { slug } from './darts.js';
 import { isFav, toggleFav } from './fav.js';
 
 const soft = (p) => p.catch(() => null);
-const SDB_SPORT = { soccer: 'Soccer', basketball: 'Basketball', hockey: 'Ice Hockey', football: 'American Football', baseball: 'Baseball', tennis: 'Tennis', racing: 'Motorsport', mma: 'Fighting', golf: 'Golf', rugby: 'Rugby', 'australian-football': 'Australian Football' };
-const HINT = { soccer: 'voetbal', basketball: 'basketbal', hockey: 'ijshockey', football: 'American football', baseball: 'honkbal', tennis: 'tennis', racing: 'autocoureur', mma: 'vechter', golf: 'golf', rugby: 'rugby', 'australian-football': 'Australian football' };
+const SDB_SPORT = { soccer: 'Soccer', basketball: 'Basketball', hockey: 'Ice Hockey', football: 'American Football', baseball: 'Baseball', tennis: 'Tennis', racing: 'Motorsport', mma: 'Fighting', golf: 'Golf', darts: 'Darts', volleyball: 'Volleyball', 'field-hockey': 'Field Hockey', 'rugby-league': 'Rugby', lacrosse: 'Lacrosse', cricket: 'Cricket', rugby: 'Rugby', 'australian-football': 'Australian Football' };
+const HINT = { soccer: 'voetbal', basketball: 'basketbal', hockey: 'ijshockey', football: 'American football', baseball: 'honkbal', tennis: 'tennis', racing: 'autocoureur', mma: 'vechter', golf: 'golf', darts: 'darter', volleyball: 'volleybal', 'field-hockey': 'hockey', 'rugby-league': 'rugby league', lacrosse: 'lacrosse', cricket: 'cricket', rugby: 'rugby', 'australian-football': 'Australian football' };
 
-async function wiki(name, sport) {
+export async function wiki(name, sport) {
   const d = await soft(api.wiki(`${name} ${HINT[sport] || ''}`.trim()));
   const pages = Object.values(d?.query?.pages || {}).sort((a, b) => a.index - b.index).filter((p) => p.extract && !/doorverwijs|kan verwijzen naar/i.test(p.extract.slice(0, 200)) && sameName(name, p.title) && !/^(lijst|seizoen)|\d{4}/i.test(p.title));
   const p = pages[0];
   return p ? { text: p.extract.slice(0, 1800), url: p.fullurl, img: p.thumbnail?.source } : null;
 }
-const about = (w, sdb) => {
+export const about = (w, sdb) => {
   const text = w?.text || sdb?.strDescriptionNL || sdb?.strDescriptionEN; if (!text) return '';
   const first = text.length > 700 ? `${text.slice(0, text.lastIndexOf(' ', 700))}…` : text;
   return card('Achtergrond', html`<div class="bio" ${!w && !sdb.strDescriptionNL ? html`lang="en"` : ''}>${first}</div>${text.length > 700 ? html`<details><summary>Lees verder</summary><div class="bio">${text.slice(first.length - 1)}</div></details>` : ''}<p class="small mute">Bron: ${w ? html`<a href="${safeUrl(w.url)}" target="_blank" rel="noopener noreferrer">Wikipedia</a> (CC BY-SA)` : 'TheSportsDB (Engels)'}</p>`, 'wide');
@@ -126,7 +127,7 @@ export async function search(el, { q }, alive) {
   if (!e && !t && !p) { out.innerHTML = failure('De zoekresultaten'); return; }
   const hits = (e?.results || []).filter((r) => ['team', 'player'].includes(r.type)).flatMap((r) => (r.contents || []).map((c) => { const id = /~[ta]:(\d+)/.exec(c.uid || '')?.[1]; const lg = c.defaultLeagueSlug; return id && lg && sportOf(c.sport) ? { href: `#/${r.type === 'team' ? 'club' : 'sporter'}/${c.sport}/${lg}/${id}/${encodeURIComponent(c.displayName)}`, name: c.displayName, logo: c.image?.default, sub: [sportOf(c.sport).name, c.subtitle || c.description].filter(Boolean).join(' · '), person: r.type === 'player' } : null; })).filter(Boolean);
   const known = new Set(Object.values(SDB_SPORT)), names = new Set(hits.map((h) => h.name.toLowerCase()));
-  const more = [...(t?.teams || []).map((x) => ({ name: x.strTeam, logo: x.strBadge, sport: x.strSport, sub: [x.strSport, x.strLeague] })), ...(p?.player || []).map((x) => ({ name: x.strPlayer, logo: x.strCutout || x.strThumb, sport: x.strSport, sub: [x.strSport, x.strTeam?.replace(/^_/, '')], person: true }))].filter((x) => x.name && !names.has(x.name.toLowerCase()) && (!known.has(x.sport) || !hits.length)).slice(0, 10).map((x) => ({ ...x, sub: x.sub.filter(Boolean).join(' · '), href: `#/profiel/${encodeURIComponent(x.name)}` }));
+  const more = [...(t?.teams || []).map((x) => ({ name: x.strTeam, logo: x.strBadge, sport: x.strSport, sub: [x.strSport, x.strLeague] })), ...(p?.player || []).map((x) => ({ name: x.strPlayer, logo: x.strCutout || x.strThumb, sport: x.strSport, sub: [x.strSport, x.strTeam?.replace(/^_/, '')], person: true }))].filter((x) => x.name && !names.has(x.name.toLowerCase()) && (!known.has(x.sport) || x.sport === 'Darts' || !hits.length)).slice(0, 10).map((x) => ({ ...x, sub: x.sub.filter(Boolean).join(' · '), href: x.sport === 'Darts' ? `#/darter/${slug(x.name)}` : `#/profiel/${encodeURIComponent(x.name)}` }));
   const all = [...hits, ...more];
   out.innerHTML = all.length ? html`<div class="matches">${all.map((h) => html`<a class="match" style="contain-intrinsic-size:auto 60px" href="${h.href}"><div class="side">${logo(h, h.person ? 'photo' : '')}<span class="nm">${h.name}</span></div><div class="small mute">${h.sub}</div></a>`)}</div>` : note(`Niets gevonden voor "${q}". Controleer de spelling of probeer alleen de achternaam.`);
 }

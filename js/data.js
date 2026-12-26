@@ -7,18 +7,19 @@ import { leagueOf, profileOf, LEAGUE_STRENGTH } from './leagues.js';
 const soft = (p) => p.catch(() => null);
 const seasonNow = () => new Date().getFullYear();
 
-/** Rugby kent geen ploegprogramma in de bron: gebruik de uitslagen van de hele competitie, per maand. */
-async function rugbyGames(league, id) {
+/** Rugby (union en league) kent geen ploegprogramma in de bron: gebruik de uitslagen van de hele competitie, per maand. */
+async function rugbyGames(sport, league, id) {
   const now = new Date();
   const months = Array.from({ length: 14 }, (_, i) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); return d.toISOString().slice(0, 7).replace('-', ''); });
-  const all = await Promise.all(months.map((m) => soft(api.month('rugby', league, m))));
+  const all = await Promise.all(months.map((m) => soft(api.month(sport, league, m))));
   if (all.every((x) => !x)) throw new Error('Geen uitslagen');
   return all.flatMap((sb) => P.games({ events: (sb?.events || []).filter((e) => e.competitions?.[0]?.competitors?.some((c) => String(c.id) === String(id))) }, id)).sort((a, b) => new Date(b.date) - new Date(a.date));
 }
 
 /** Gespeelde wedstrijden van dit en het vorige seizoen. */
 export async function teamGames(sport, league, id, season, { all = false, post = false } = {}) {
-  if (sport === 'rugby') return rugbyGames(league, id);
+  if (sport === 'rugby' || sport === 'rugby-league') return rugbyGames(sport, league, id);
+  if (sport === 'cricket') return [];
   const y = Number(season) || seasonNow();
   const jobs = sport === 'soccer'
     ? [y, y - 1].map((s) => api.schedule(sport, all ? 'all' : league, id, { season: s }))
@@ -54,6 +55,8 @@ async function cupInput(m) {
 }
 
 export async function predictMatch(m) {
+  if (m.sport === 'cricket') return { pred: null };
+  if (m.sport === 'darts') { const { predictDarts } = await import('./darts-data.js'); return predictDarts(m); }
   if (m.kind === 'teams') {
     const lg = leagueOf(m.sport, m.league);
     let inp;
@@ -63,10 +66,11 @@ export async function predictMatch(m) {
       const [homeGames, awayGames, t] = await Promise.all([teamGames(m.sport, m.league, m.home.id, m.season, { post }), teamGames(m.sport, m.league, m.away.id, m.season, { post }), soft(table(m.sport, m.league, m.season))]);
       inp = { homeGames, awayGames, table: t?.table || {}, strength: null, shown: [homeGames, awayGames] };
     }
-    const live = m.state === 'in' && m.home.score !== null ? { home: m.home.score, away: m.away.score, remaining: P.remaining(m) } : null;
+    const live = m.state === 'in' && m.home.score !== null && m.sport !== 'volleyball' ? { home: m.home.score, away: m.away.score, remaining: P.remaining(m) } : null;
     const pred = predictTeams({ ...inp, profile: profileOf(m.sport, m.league), date: m.date, neutral: m.neutral || !!lg?.neutral, live });
     if (pred && inp.weak) pred.confidence = 'laag';
     // Universiteitscompetities zijn niet getoetst en kennen grote niveauverschillen.
+    if (pred && m.sport === 'lacrosse') pred.confidence = 'laag'; // in de toets nauwelijks beter dan gokken
     if (pred?.confidence === 'hoog' && ['cfb', 'college'].includes(profileOf(m.sport, m.league))) pred.confidence = 'gemiddeld';
     return { pred, homeGames: inp.shown[0], awayGames: inp.shown[1] };
   }

@@ -38,6 +38,7 @@ const NL = {
   avgPoints: 'Punten per wedstrijd', avgPointsAgainst: 'Tegenpunten per wedstrijd', fieldGoalPct: 'Schotpercentage', threePointFieldGoalPct: 'Driepuntspercentage', avgRebounds: 'Rebounds per wedstrijd', avgAssists: 'Assists per wedstrijd', avgBlocks: 'Blocks per wedstrijd', avgSteals: 'Steals per wedstrijd', avgTotalTurnovers: 'Balverlies per wedstrijd', totalRebounds: 'Rebounds', assists: 'Assists', steals: 'Steals', blocks: 'Blocks', turnovers: 'Balverlies', freeThrowPct: 'Vrije worpen %',
   totalPointsPerGame: 'Punten per wedstrijd', yardsPerGame: 'Yards per wedstrijd', totalYards: 'Yards totaal', firstDowns: 'First downs',
   accurateCrosses: 'Geslaagde voorzetten', totalLongBalls: 'Lange ballen', accurateLongBalls: 'Geslaagde lange ballen', effectiveTackles: 'Geslaagde tackles', effectiveClearance: 'Geslaagde ontzettingen', totalClearance: 'Ontzettingen',
+  'Afternoon Session': 'Middagsessie', 'Evening Session': 'Avondsessie',
   // rondes
   'Round 1': '1e ronde', 'Round 2': '2e ronde', 'Round 3': '3e ronde', 'Round 4': '4e ronde', 'Round of 16': 'Achtste finale', Quarterfinal: 'Kwartfinale', Semifinal: 'Halve finale', 'Qualifying 1st Round': 'Kwalificatie, 1e ronde', 'Qualifying 2nd Round': 'Kwalificatie, 2e ronde', 'Qualifying Final Round': 'Kwalificatie, slotronde', Finals: 'Finale',
   // leiders

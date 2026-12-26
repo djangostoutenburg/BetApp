@@ -15,6 +15,13 @@ export const PARAMS = {
   baseball: { kind: 'normal', mu: 4.45, home: 0.1, prior: 40, halfLife: 500, sigma: 4.6, sigmaTotal: 4.5, unit: 'runs' },
   rugby:    { kind: 'normal', mu: 27, home: 7.5, prior: 5, halfLife: 270, sigma: 18, sigmaTotal: 17, unit: 'punten' },
   top14:    { kind: 'normal', mu: 26.5, home: 10.5, prior: 5, halfLife: 270, sigma: 15.5, sigmaTotal: 16, unit: 'punten' },
+  league13: { kind: 'normal', mu: 23, home: 1.5, prior: 8, halfLife: 150, sigma: 19, sigmaTotal: 17, unit: 'punten' },
+  nbl:      { kind: 'normal', mu: 93, home: 1.2, prior: 8, halfLife: 60, sigma: 14.5, sigmaTotal: 18, unit: 'punten' },
+  gleague:  { kind: 'normal', mu: 116, home: 1, prior: 8, halfLife: 60, sigma: 14.3, sigmaTotal: 19, unit: 'punten' },
+  lacrosse: { kind: 'normal', mu: 11, home: 0.2, prior: 8, halfLife: 150, sigma: 4.4, sigmaTotal: 5, unit: 'doelpunten' },
+  chockey:  { kind: 'poisson', mu: 2.92, home: 1.06, prior: 8, halfLife: 150, draw: false, rho: 0, unit: 'goals', line: 5.5 },
+  fieldhockey: { kind: 'poisson', mu: 2.15, home: 1.12, prior: 8, halfLife: 400, draw: false, rho: 0, unit: 'doelpunten', line: 3.5 },
+  volleyball: { kind: 'normal', mu: 1.85, home: 0.4, prior: 2, halfLife: 300, sigma: 2, sigmaTotal: 1, unit: 'sets', sets: true },
   afl:      { kind: 'normal', mu: 84, home: 5.6, prior: 3, halfLife: 500, sigma: 33, sigmaTotal: 30, unit: 'punten' },
 };
 
@@ -158,7 +165,7 @@ export function predictTeams({ profile, homeGames, awayGames, table, date, neutr
   if (lv !== 1) factors.push({ key: 'league', delta: edge(pre) - edge(outcome(rh, ra, p, mu, neutral, null)) });
   const n = Math.min(hg.length, ag.length);
   return {
-    type: 'teams', kind: p.kind, unit: p.unit, line: p.line, hasDraw: !!p.draw, ...res, pre,
+    type: 'teams', kind: p.kind, unit: p.unit, line: p.line, sets: !!p.sets, hasDraw: !!p.draw, ...res, pre,
     ratings: { home: rh, away: ra }, mu, factors, games: n,
     confidence: n >= 15 ? 'hoog' : n >= 8 ? 'gemiddeld' : 'laag',
   };

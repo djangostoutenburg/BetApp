@@ -5,12 +5,15 @@ import { predictLeaderboard, impliedFromDecimal, americanToDecimal, overLine } f
 import { leagueOf, sportOf } from './leagues.js';
 import { html, date, pct, num, signed, nl } from './util.js';
 import { logo, bar, statusText, hasScore, scoreOf, teamHref, matchHref, fromCompact, factors, matrix, odds, gameRow, formDots, compare, facts, card, skeleton, note, failure, news, standingsTable } from './ui.js';
+import { dartsDay } from './darts-data.js';
+import { darter, dartsPath } from './view-darts.js';
 import { dossier } from './view-profile.js';
 
 const etDay = (iso, off = 0) => new Date(+new Date(iso) - 5 * 36e5 + off * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
 
 async function load({ sport, league, event, id, when }) {
   const iso = fromCompact(when);
+  if (sport === 'darts') { const m = (await dartsDay(iso.slice(0, 10))).find((x) => x.id === id); return m ? { m, sum: null } : null; }
   if (sportOf(sport)?.kind === 'teams') {
     try {
       const sum = await api.summary(sport, league, event);
@@ -46,16 +49,16 @@ export async function match(el, params, alive) {
   const lg = leagueOf(m.sport, m.league);
   const team = (s) => html`<a class="team" href="${teamHref(m, s)}">${logo(s, s.person ? 'big photo' : 'big')}<strong>${s.name}</strong>${s.record ? html`<span class="small mute num">${s.record}</span>` : ''}</a>`;
   el.innerHTML = html`<article><div class="card hero"><div class="between row small mute"><span>${[m.sport === 'tennis' || m.sport === 'mma' ? m.title : lg?.name, m.round && nl(m.round)].filter(Boolean).join(' · ')}</span><span>${date(m.date)} · ${date(m.date, 'time')}</span></div>
-    <div class="versus">${team(m.home)}<div class="mid">${hasScore(m) && m.sport !== 'tennis' && m.sport !== 'mma' ? `${m.home.score ?? 0}-${m.away.score ?? 0}` : m.state === 'pre' ? date(m.date, 'time') : m.sport === 'tennis' && m.completed && m.home.sets.length ? setsWon(m) : '–'}<small class="${m.state === 'in' ? 'live' : ''}">${m.state === 'pre' ? date(m.date) : statusText(m)}</small>${m.sport === 'tennis' && hasScore(m) ? html`<small class="num">${scoreOf(m, m.home)}<br>${scoreOf(m, m.away)}</small>` : ''}${m.completed && (m.sport === 'mma' || m.sport === 'tennis') ? html`<small>Winnaar: ${m.home.winner ? m.home.name : m.away.winner ? m.away.name : 'geen'}</small>` : ''}</div>${team(m.away)}</div><div id="pred"><p class="mute">Voorspelling berekenen…</p></div></div>
+    <div class="versus">${team(m.home)}<div class="mid">${m.sport === 'cricket' && hasScore(m) ? html`<span style="font-size:1.3rem">${m.home.text || '–'}<br>${m.away.text || '–'}</span>` : hasScore(m) && m.sport !== 'tennis' && m.sport !== 'mma' ? `${m.home.score ?? 0}-${m.away.score ?? 0}` : m.state === 'pre' ? date(m.date, 'time') : m.sport === 'tennis' && m.completed && m.home.sets.length ? setsWon(m) : '–'}<small class="${m.state === 'in' ? 'live' : ''}">${m.state === 'pre' ? date(m.date) : statusText(m)}</small>${m.sport === 'tennis' && hasScore(m) ? html`<small class="num">${scoreOf(m, m.home)}<br>${scoreOf(m, m.away)}</small>` : ''}${m.completed && (m.sport === 'mma' || m.sport === 'tennis') ? html`<small>Winnaar: ${m.home.winner ? m.home.name : m.away.winner ? m.away.name : 'geen'}</small>` : ''}</div>${team(m.away)}</div><div id="pred"><p class="mute">Voorspelling berekenen…</p></div></div>
     <div class="tabs" role="tablist"></div><div id="tab" role="tabpanel"></div></article>`;
   const box = el.querySelector('#pred');
   let r = {}; try { r = await predictMatch(m); } catch (e) { console.warn(e); r = { failed: true }; }
   if (!alive()) return;
   const p = r.pred, shown = p && m.state === 'post' ? { ...p, ...p.pre } : p;
-  box.innerHTML = shown ? verdict(m, shown, p) : note(r.failed ? 'De gegevens voor de voorspelling konden niet worden opgehaald.' : 'Er zijn te weinig vergelijkbare uitslagen om eerlijk te kunnen voorspellen. Hieronder staat wat er wel bekend is.');
+  box.innerHTML = shown ? verdict(m, shown, p) : note(r.failed ? 'De gegevens voor de voorspelling konden niet worden opgehaald.' : m.sport === 'cricket' ? 'Voor cricket levert de bron geen ploegcijfers waarmee het model kan rekenen. Hieronder staat wat er wel bekend is.' : 'Er zijn te weinig vergelijkbare uitslagen om eerlijk te kunnen voorspellen. Hieronder staat wat er wel bekend is.');
 
   const tabs = [['Voorspelling', () => tabPrediction(m, shown, r)], ...(m.kind === 'teams' ? [['Vorm en onderling', () => tabForm(m, r, sum)]] : [['Eerdere partijen', (t) => tabPath(t, m, siblings, r)]]),
-    ...(sum ? [['Cijfers', () => tabStats(m, sum)], ['Spelers', () => tabPlayers(m, sum)]] : []), [m.home.short, (t) => dossier(t, m, m.home, alive)], [m.away.short, (t) => dossier(t, m, m.away, alive)], ...(sum ? [['Stand en nieuws', (t) => tabTable(t, m, sum, alive)]] : [])];
+    ...(sum ? [['Cijfers', () => tabStats(m, sum)], ['Spelers', () => tabPlayers(m, sum)]] : []), ...[m.home, m.away].map((s) => [s.short, (t) => (m.sport === 'darts' ? darter(t, { id: s.id, name: s.name, sub: true }, alive) : dossier(t, m, s, alive))]), ...(sum ? [['Stand en nieuws', (t) => tabTable(t, m, sum, alive)]] : [])];
   const bar_ = el.querySelector('.tabs'), panel = el.querySelector('#tab');
   bar_.innerHTML = tabs.map(([n], i) => html`<button role="tab" id="t${i}" aria-controls="tab" data-i="${i}">${n}</button>`).join('');
   const show = (i) => {
@@ -74,12 +77,12 @@ function verdict(m, p, full) {
   const top = p.draw > p.home && p.draw > p.away ? null : p.home >= p.away ? m.home : m.away, q = Math.max(p.home, p.away);
   const lead = !top ? 'Een gelijkspel is de waarschijnlijkste afloop' : q > 0.75 ? `${top.name} is duidelijk favoriet` : q > 0.55 || (p.draw && q > 0.5) ? `${top.name} is favoriet` : `${top.name} heeft een kleine voorsprong, het kan alle kanten op`;
   let s = `${lead}.`;
-  if (p.grid) { const b = p.grid.reduce((x, y) => (y.p > x.p ? y : x)); s += ` Meest voorkomende losse uitslag: ${b.h}-${b.a} (${pct(b.p)}).`; } else if (p.kind === 'normal') s += ` Verwachte uitslag: ongeveer ${Math.round(p.score[0])}-${Math.round(p.score[1])}.`;
+  if (p.grid) { const b = p.grid.reduce((x, y) => (y.p > x.p ? y : x)); s += ` Meest voorkomende losse uitslag: ${b.h}-${b.a} (${pct(b.p)}).`; } else if (p.sets) s += p.home > 0.8 || p.away > 0.8 ? ' Een overwinning in drie of vier sets ligt voor de hand.' : ' Reken op een lange wedstrijd.'; else if (p.kind === 'normal') s += ` Verwachte uitslag: ongeveer ${Math.round(p.score[0])}-${Math.round(p.score[1])}.`;
   let look = '';
   if (m.completed && (m.home.score !== null || m.home.winner || m.away.winner)) {
-    const res = m.home.score !== null && m.kind === 'teams' ? Math.sign(m.home.score - m.away.score) : m.home.winner ? 1 : m.away.winner ? -1 : 0;
+    const res = m.home.score !== null && m.home.score !== undefined && (m.kind === 'teams' || m.sport === 'darts') ? Math.sign(m.home.score - m.away.score) : m.home.winner ? 1 : m.away.winner ? -1 : 0;
     const best = Math.max(p.home, p.draw, p.away), mine = p.home === best ? 1 : p.away === best ? -1 : 0;
-    look = html`<p class="small"><b>Achteraf: ${res === mine ? 'het model had het goed' : 'het model zat ernaast'}.</b> <span class="mute">${m.kind === 'teams' ? 'De voorspelling gebruikt alleen uitslagen van vóór deze wedstrijd.' : `Berekend met ${m.sport === 'tennis' ? 'de ranglijst' : 'de cijfers'} van nu, dus niet precies de kans van toen.`}</span></p>`;
+    look = html`<p class="small"><b>Achteraf: ${res === mine ? 'het model had het goed' : 'het model zat ernaast'}.</b> <span class="mute">${m.kind === 'teams' || m.sport === 'darts' ? 'De voorspelling gebruikt alleen uitslagen van vóór deze wedstrijd.' : `Berekend met ${m.sport === 'tennis' ? 'de ranglijst' : 'de cijfers'} van nu, dus niet precies de kans van toen.`}</span></p>`;
   }
   return html`<div class="odds3">${cells.map(([n, v, k]) => html`<div><b>${pct(v)}</b><span><span class="key ${k}"></span>${n}</span></div>`)}</div>${bar(p, 'big')}<p class="verdict">${s}</p>${look}
   <p class="small mute">${m.state === 'in' && full.pre ? `Live bijgewerkt met de stand. Vooraf: ${pct(full.pre.home)}${full.pre.draw ? ` · ${pct(full.pre.draw)}` : ''} · ${pct(full.pre.away)}. ` : m.state === 'in' ? 'Berekend zonder de actuele stand. ' : ''}${{ hoog: 'Gebaseerd op ruim voldoende gegevens', gemiddeld: 'Gebaseerd op een beperkte hoeveelheid gegevens', laag: 'Let op: weinig of slecht vergelijkbare gegevens, dus een ruwe schatting' }[full.confidence]}.</p>`;
@@ -89,8 +92,9 @@ function tabPrediction(m, p, r) {
   if (!p) return m.market ? html`<div class="grid">${marketCard(m, null)}${infoCard(m)}</div>` : html`<div class="grid">${infoCard(m)}</div>`;
   const live = m.state === 'in';
   const extra = p.grid ? card('Doelpunten', facts([[`Verwacht ${m.home.short}`, num(p.score[0])], [`Verwacht ${m.away.short}`, num(p.score[1])], [`Meer dan ${num(p.line)} ${p.unit}`, pct(p.over)], [`Minder dan ${num(p.line)} ${p.unit}`, pct(1 - p.over)], ...(m.sport === 'soccer' ? [['Beide ploegen scoren', pct(p.both)], [`${m.home.short} of gelijk`, pct(p.home + p.draw)], [`${m.away.short} of gelijk`, pct(p.away + p.draw)]] : [])]))
-    : p.kind === 'normal' ? card('Verwachte score', facts([[m.home.short, num(p.score[0])], [m.away.short, num(p.score[1])], ['Totaal', num(p.total)], ['Verschil', `${num(Math.abs(p.margin))} voor ${p.margin >= 0 ? m.home.short : m.away.short}`], ['Verschil ligt meestal tussen', `${signed(p.margin - p.sigma)} en ${signed(p.margin + p.sigma)}`], ...(m.market?.total && !live ? [[`Meer dan ${num(m.market.total)} ${p.unit}`, pct(overLine(p, m.market.total))]] : [])])) : '';
-  const basis = p.basis === 'ranking' ? card('Waarop is dit gebaseerd', html`${facts([[m.home.name, r.homeRank ? `nr. ${r.homeRank.rank}, ${Number(r.homeRank.points).toLocaleString('nl-NL')} punten` : 'buiten de top 150'], [m.away.name, r.awayRank ? `nr. ${r.awayRank.rank}, ${Number(r.awayRank.points).toLocaleString('nl-NL')} punten` : 'buiten de top 150']])}<p class="small mute">Het model kijkt alleen naar de actuele wereldranglijst. Ondergrond, fitheid en onderlinge duels tellen niet mee.</p>`)
+    : p.kind === 'normal' && !p.sets ? card('Verwachte score', facts([[m.home.short, num(p.score[0])], [m.away.short, num(p.score[1])], ['Totaal', num(p.total)], ['Verschil', `${num(Math.abs(p.margin))} voor ${p.margin >= 0 ? m.home.short : m.away.short}`], ['Verschil ligt meestal tussen', `${signed(p.margin - p.sigma)} en ${signed(p.margin + p.sigma)}`], ...(m.market?.total && !live ? [[`Meer dan ${num(m.market.total)} ${p.unit}`, pct(overLine(p, m.market.total))]] : [])])) : '';
+  const el_ = (x) => (x ? `${Math.round(x.elo)} punten, ${pct(x.w / x.n)} van ${x.n} partijen gewonnen` : 'onbekend');
+  const basis = p.basis === 'elo' ? card('Waarop is dit gebaseerd', html`${facts([[m.home.name, el_(r.homePlayer)], [m.away.name, el_(r.awayPlayer)], ['Onderling', r.meetings.length ? `${r.meetings.filter((g) => g.gf > g.ga).length}-${r.meetings.filter((g) => g.gf < g.ga).length}` : 'nog niet tegen elkaar']])}<p class="small mute">Elke speler heeft een beoordeling die stijgt bij winst en daalt bij verlies. Winnen van een sterke tegenstander levert meer op. Gemiddelden en uitgooipercentages heeft de bron niet.</p>`) : p.basis === 'ranking' ? card('Waarop is dit gebaseerd', html`${facts([[m.home.name, r.homeRank ? `nr. ${r.homeRank.rank}, ${Number(r.homeRank.points).toLocaleString('nl-NL')} punten` : 'buiten de top 150'], [m.away.name, r.awayRank ? `nr. ${r.awayRank.rank}, ${Number(r.awayRank.points).toLocaleString('nl-NL')} punten` : 'buiten de top 150']])}<p class="small mute">Het model kijkt alleen naar de actuele wereldranglijst. Ondergrond, fitheid en onderlinge duels tellen niet mee.</p>`)
     : p.basis === 'record' ? card('Waarop is dit gebaseerd', html`${facts([[m.home.name, m.home.record], [m.away.name, m.away.record]])}<p class="small mute">Winst, verlies en gelijk uit de hele loopbaan. Het niveau van eerdere tegenstanders zit er niet in, dus lees dit als een ruwe schatting.</p>`) : '';
   return html`<div class="grid">${p.factors ? card('Waarom deze voorspelling', factors(m, p)) : ''}${basis}${p.grid ? card('Kans per uitslag', matrix(m, p)) : ''}${extra}${marketCard(m, p)}${infoCard(m)}</div>`;
 }
@@ -101,7 +105,7 @@ function marketCard(m, p) {
   const dec = k && keys.map(([x]) => (k[x] ? americanToDecimal(k[x]) : 0)), imp = dec && impliedFromDecimal(dec);
   return card(k ? 'Model naast bookmaker' : 'Eerlijke quotering', html`<table><thead><tr><th class="l">Uitkomst</th>${p ? html`<th>Model</th><th>Eerlijk</th>` : ''}${k ? html`<th>${k.provider}</th><th>Kans markt</th>` : ''}</tr></thead><tbody>${keys.map(([x, n], i) => html`<tr><td class="l">${n}</td>${p ? html`<td>${pct(p[x])}</td><td>${odds(p[x])}</td>` : ''}${k ? html`<td>${dec[i] ? num(dec[i], 2) : '–'}</td><td>${pct(imp[i])}</td>` : ''}</tr>`)}</tbody></table><p class="small mute">${p ? 'Eerlijk is de quotering zonder winstmarge. ' : ''}${k ? 'Wijkt het model sterk af, dan weet de markt meestal iets wat het model mist, zoals blessures of een reservestelftal.' : ''}</p>`);
 }
-const infoCard = (m) => card('Wedstrijd', facts([['Datum', date(m.date, 'long')], ['Aanvang', date(m.date, 'time')], ['Competitie', leagueOf(m.sport, m.league)?.name || m.title], ['Ronde', m.round && nl(m.round)], ['Locatie', [m.venue, m.city].filter(Boolean).join(', ')], ['Neutraal terrein', m.neutral ? 'Ja' : null]]));
+const infoCard = (m) => card('Wedstrijd', facts([['Datum', date(m.date, 'long')], ['Aanvang', date(m.date, 'time')], ['Competitie', leagueOf(m.sport, m.league)?.name || m.title], ['Ronde', m.round && nl(m.round)], ['Locatie', [m.venue, m.city].filter(Boolean).join(', ')], ['Neutraal terrein', m.neutral && m.kind === 'teams' ? 'Ja' : null]]));
 
 const avg = (gs, k) => gs.reduce((s, g) => s + g[k], 0) / gs.length;
 function tabForm(m, r, sum) {
@@ -150,6 +154,7 @@ async function tabTable(el, m, sum, alive) {
 }
 
 async function tabPath(el, m, siblings, r) {
+  if (m.sport === 'darts') { el.innerHTML = dartsPath(m, r); return; }
   if (m.sport === 'tennis') {
     const path = (s) => (siblings || []).filter((x) => x.eventId === m.eventId && x.id !== m.id && x.completed && (x.home.id === s.id || x.away.id === s.id) && new Date(x.date) < new Date(m.date)).sort((a, b) => new Date(b.date) - new Date(a.date));
     el.innerHTML = html`<div class="grid">${[m.home, m.away].map((s) => { const l = path(s); return card(`${s.name} in dit toernooi`, l.length ? html`<ul class="list">${l.map((x) => { const me = x.home.id === s.id ? x.home : x.away, op = me === x.home ? x.away : x.home; return html`<li><a href="${matchHref(x)}">${me.winner ? 'Winst op' : 'Verlies van'} ${op.name}</a><div class="small mute num">${nl(x.round || '')} · ${me.sets.map((q, i) => `${q.v}-${op.sets[i]?.v ?? 0}`).join(' ')}</div></li>`; })}</ul>` : html`<p class="mute">Nog geen eerdere partijen in dit toernooi.</p>`); })}</div>`;

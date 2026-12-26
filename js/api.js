@@ -39,5 +39,6 @@ export const api = {
   sdbTeam: (q) => get(`${SDB}/searchteams.php?t=${e(q)}`, 86400),
   sdbPlayer: (q) => get(`${SDB}/searchplayers.php?p=${e(q)}`, 86400),
   sdbDay: (d, sport) => get(`${SDB}/eventsday.php?d=${e(d)}&s=${e(sport)}`, 600),
+  sdbNext: (league) => get(`${SDB}/eventsnextleague.php?id=${e(league)}`, 3600),
   wiki: (q) => get(`https://nl.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: q, gsrlimit: 4, prop: 'extracts|pageimages|info', exintro: 1, explaintext: 1, exlimit: 4, inprop: 'url', piprop: 'thumbnail', pithumbsize: 400, format: 'json', origin: '*' })}`, 86400),
 };

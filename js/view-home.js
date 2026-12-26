@@ -5,11 +5,13 @@ import { SPORTS, FEATURED, sportOf, leagueOf } from './leagues.js';
 import { html, date, dayKey, addDays, keyDate, sourceDays } from './util.js';
 import { matchCard, tip, skeleton, failure, note, logo, standingsTable, card } from './ui.js';
 import { favs } from './fav.js';
+import { dartsDay, nextDay } from './darts-data.js';
+import { dartsTable } from './view-darts.js';
 
 const calendarSport = (s) => ['racing', 'golf', 'mma'].includes(s);
 
 function sportChips(cur, href, all = true) {
-  return html`<div class="chips" role="group" aria-label="Sport">${all ? html`<a class="chip" href="${href('')}" ${cur ? '' : html`aria-current="true"`}>Alles</a>` : ''}${SPORTS.map((s) => html`<a class="chip" href="${href(s.id)}" ${cur === s.id ? html`aria-current="true"` : ''}>${s.name}</a>`)}${all ? html`<a class="chip" href="#/meer/Darts">Meer sporten</a>` : ''}</div>`;
+  return html`<div class="chips" role="group" aria-label="Sport">${all ? html`<a class="chip" href="${href('')}" ${cur ? '' : html`aria-current="true"`}>Alles</a>` : ''}${SPORTS.map((s) => html`<a class="chip" href="${href(s.id)}" ${cur === s.id ? html`aria-current="true"` : ''}>${s.name}</a>`)}${all ? html`<a class="chip" href="#/meer/Handball">Meer sporten</a>` : ''}</div>`;
 }
 
 const fieldCard = (f) => html`<a class="match" href="#/veld/${f.sport}/${f.league}/${f.id}/${new Date(f.date).toISOString().slice(0, 10).replaceAll('-', '')}"><div class="meta"><span>${[f.city, f.country].filter(Boolean).join(', ')}</span><span class="${f.state === 'in' ? 'live' : ''}">${f.state === 'in' ? 'Bezig' : f.state === 'post' ? 'Afgelopen' : 'Gepland'}</span></div><h3>${f.name}</h3><div class="tip"><span>${dayKey(f.date) === dayKey(f.end) ? date(f.date) : `${date(f.date, 'short')} t/m ${date(f.end, 'short')}`}</span></div></a>`;
@@ -48,6 +50,11 @@ export async function home(el, { sport, day }, alive) {
   const paint = () => { queued = false; if (!alive()) return; const all = slots.filter(Boolean); if (all.length) { out.innerHTML = all.map(String).join(''); watch(out); } };
   await Promise.all(leagues.map(async ({ sp, id, lg, sport: so }, i) => {
     try {
+      if (sp === 'darts') {
+        const ms = await dartsDay(day); add(ms); shown += ms.length;
+        if (ms.length) { slots[i] = html`<section class="league"><header><h2>${ms[0].title}</h2><a class="small" href="#/standen/darts">Ranglijst</a></header><div class="matches">${ms.map((m) => matchCard(m))}</div></section>`; if (!queued) { queued = true; setTimeout(paint, 60); } } else if (s) { const n = await nextDay().catch(() => null); if (n > day) next.add(n); }
+        return;
+      }
       const sbs = await Promise.allSettled((cal ? months : sourceDays(day)).map((d) => (cal ? api.month : api.scoreboard)(sp, id, d)));
       const ok = sbs.filter((x) => x.status === 'fulfilled').map((x) => x.value);
       if (!ok.length) throw new Error();
@@ -102,6 +109,7 @@ export async function tables(el, { sport = 'soccer', league }, alive) {
   el.querySelector('#lg').addEventListener('change', (ev) => { location.hash = `#/standen/${s.id}/${ev.target.value}`; });
   const out = el.querySelector('#out');
   try {
+    if (s.id === 'darts') { const t = await dartsTable(); if (alive()) out.innerHTML = t; return; }
     if (s.id === 'tennis') {
       const rk = P.rankings(await api.rankings('tennis', league)); if (!alive()) return;
       out.innerHTML = card('Wereldranglijst', html`<div class="scroll"><table><thead><tr><th class="l">#</th><th class="l">Speler</th><th>Leeftijd</th><th>Punten</th></tr></thead><tbody>${[...rk].map(([id, r]) => html`<tr><td class="l">${r.rank}</td><td class="l"><a class="side" style="text-decoration:none" href="#/sporter/tennis/${league}/${id}/${encodeURIComponent(r.name)}">${logo(r, 'photo')}<span class="nm">${r.name}</span></a></td><td>${r.age ?? '–'}</td><td><b>${Number(r.points).toLocaleString('nl-NL')}</b></td></tr>`)}</tbody></table></div>`);
@@ -114,9 +122,9 @@ export async function tables(el, { sport = 'soccer', league }, alive) {
   } catch { if (alive()) out.innerHTML = failure('De stand'); }
 }
 
-const MORE = ['Darts', 'Volleyball', 'Handball', 'Field Hockey', 'Cycling', 'Snooker', 'Table Tennis', 'Badminton', 'Motorsport', 'Athletics', 'Cricket', 'Esports'];
+const MORE = ['Handball', 'Volleyball', 'Field Hockey', 'Cycling', 'Snooker', 'Table Tennis', 'Badminton', 'Motorsport', 'Athletics', 'Esports'];
 const MORE_NL = { Volleyball: 'Volleybal', Handball: 'Handbal', 'Field Hockey': 'Hockey', Cycling: 'Wielrennen', 'Table Tennis': 'Tafeltennis', Motorsport: 'Motorsport', Athletics: 'Atletiek' };
-export async function more(el, { sport = 'Darts', day }, alive) {
+export async function more(el, { sport = 'Handball', day }, alive) {
   const today = dayKey(new Date()); day ||= today;
   const nm = MORE_NL[sport] || sport;
   el.innerHTML = html`<h1>Meer sporten</h1><p class="mute">Voor deze sporten geeft de gratis bron alleen een deel van het programma. Een voorspelling maak je zelf, met je eigen inschatting van beide kanten.</p>

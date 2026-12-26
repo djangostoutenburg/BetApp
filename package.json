@@ -1,1 +1,1 @@
-{ "name": "betapp", "private": true, "type": "module", "scripts": { "test": "node --test tests/*.test.js", "backtest": "node scripts/backtest.js" } }
+{ "name": "betapp", "private": true, "type": "module", "scripts": { "darts": "node scripts/update-darts.js", "test": "node --test tests/*.test.js", "backtest": "node scripts/backtest.js" } }

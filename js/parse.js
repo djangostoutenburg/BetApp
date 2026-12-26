@@ -14,7 +14,7 @@ export function side(c) {
   const o = c?.team || c?.athlete || c?.roster || {};
   return {
     id: String(c?.id ?? o.id ?? ''), person: !c?.team, name: o.displayName || o.fullName || o.name || 'Nog onbekend', short: o.shortDisplayName || o.shortName || o.displayName || o.name || 'Nog onbekend', abbr: o.abbreviation || '',
-    logo: logoOf(o), country: o.flag?.alt || null, score: score(c?.score), winner: c?.winner === true, record: record(c), form: typeof c?.form === 'string' ? c.form : null,
+    logo: logoOf(o), country: o.flag?.alt || null, score: score(c?.score), winner: c?.winner === true || c?.winner === 'true', text: typeof c?.score === 'string' && /[/(]/.test(c.score) ? c.score.replace(/ ?\(.*$/, '') : null, record: record(c), form: typeof c?.form === 'string' ? c.form : null,
     sets: list(c?.linescores).map((l) => ({ v: l.value, tb: l.tiebreak })),
   };
 }
@@ -34,9 +34,9 @@ export function match(c, ev, sport, league) {
   const st = c.status || ev?.status || {}, t = st.type || {};
   return {
     id: String(c.id ?? ev?.id), eventId: String(ev?.id ?? c.id), sport, league, kind: sportOf(sport)?.kind || 'teams', date: c.date || ev?.date,
-    season: ev?.season?.year, seasonType: ev?.season?.type, neutral: !!c.neutralSite,
+    season: ev?.season?.year, seasonType: ev?.season?.type, neutral: !!c.neutralSite && sport !== 'cricket',
     title: ev?.name || '', round: (c.round?.displayName === 'Final' ? 'Finals' : c.round?.displayName) || (sport === 'mma' ? c.type?.abbreviation : null) || list(c.notes).find((n) => n.headline)?.headline || null,
-    state: t.state || 'pre', completed: !!t.completed, detail: t.shortDetail || t.description || '', statusName: t.name || '', clock: st.displayClock || '', clockSec: Number(st.clock) || 0, period: Number(st.period) || 0,
+    state: t.state || 'pre', completed: !!t.completed || (sport === 'cricket' && t.state === 'post'), detail: t.shortDetail || t.description || '', statusName: t.name || '', clock: st.displayClock || '', clockSec: Number(st.clock) || 0, period: Number(st.period) || 0,
     venue: c.venue?.fullName || null, city: c.venue?.address?.city || null, home: side(h), away: side(a), market: market(list(c.odds).find(Boolean), sport),
   };
 }
@@ -98,7 +98,7 @@ export function standings(d) {
   };
   walk(d, '');
   const table = {};
-  for (const g of groups) for (const r of g.rows) if (!r.person && r.id && r.gp > 0 && !(table[r.id]?.gp >= r.gp)) table[r.id] = { gp: r.gp, gf: r.gf, ga: r.ga };
+  for (const g of groups) for (const r of g.rows) if (!r.person && r.id && r.gp > 0 && r.gf + r.ga > 0 && !(table[r.id]?.gp >= r.gp)) table[r.id] = { gp: r.gp, gf: r.gf, ga: r.ga };
   return { groups, table };
 }
 
@@ -109,15 +109,15 @@ export function rankings(d) {
 }
 
 /** Welk deel van de speeltijd nog over is (0 tot 1). */
-const CLOCK = { basketball: [4, 720], football: [4, 900], hockey: [3, 1200], 'australian-football': [4, 1200] };
+const CLOCK = { basketball: [4, 720], football: [4, 900], hockey: [3, 1200], 'australian-football': [4, 1200], lacrosse: [4, 900], 'field-hockey': [4, 900] };
 export function remaining(m) {
   if (m.state === 'post') return 0;
   if (m.state === 'pre') return 1;
   if (m.sport === 'soccer') return m.period > 2 ? Math.max(0.02, (7200 - m.clockSec) / 5400) : Math.max(0.02, 1 - m.clockSec / 5400);
-  if (m.sport === 'rugby') return Math.max(0.02, 1 - Math.min(m.clockSec, 4800) / 4800);
+  if (m.sport === 'rugby' || m.sport === 'rugby-league') return Math.max(0.02, 1 - Math.min(m.clockSec, 4800) / 4800);
   if (m.sport === 'baseball') return Math.max(0.05, (9.5 - m.period) / 9);
   let [n, len] = CLOCK[m.sport] || [4, 720];
-  if (m.league === 'wnba') len = 600;
+  if (m.league === 'wnba' || m.league === 'nbl') len = 600;
   if (m.league === 'mens-college-basketball') { n = 2; len = 1200; }
   if (m.league === 'womens-college-basketball') len = 600;
   if (m.period > n) return 0.03;
