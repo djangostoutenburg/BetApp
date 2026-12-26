@@ -3,6 +3,8 @@ import { match, fieldView } from './view-match.js';
 import { club, athlete, search, profile } from './view-profile.js';
 import { darter } from './view-darts.js';
 import { own, explain } from './view-tools.js';
+import { bon } from './view-bet.js';
+import { count } from './slip.js';
 import { failure, fixImages, note } from './ui.js';
 
 const main = document.getElementById('main');
@@ -12,9 +14,10 @@ const ROUTES = {
   wedstrijd: [match, ['sport', 'league', 'event', 'id', 'when'], 'home'], veld: [fieldView, ['sport', 'league', 'id', 'when'], 'home'],
   standen: [tables, ['sport', 'league'], 'standen'], club: [club, ['sport', 'league', 'id', 'name'], ''], sporter: [athlete, ['sport', 'league', 'id', 'name'], ''], profiel: [profile, ['name'], ''],
   darter: [darter, ['id'], ''],
-  zoek: [search, ['q'], 'zoek'], eigen: [own, ['a', 'b'], 'eigen'], uitleg: [explain, [], 'uitleg'],
+  bon: [bon, [], 'bon'],
+  zoek: [search, ['q'], 'zoek'], eigen: [own, ['a', 'b'], 'bon'], uitleg: [explain, [], 'uitleg'],
 };
-const TITLES = { standen: 'Standen', zoek: 'Zoeken', eigen: 'Zelf berekenen', uitleg: 'Uitleg' };
+const TITLES = { standen: 'Standen', bon: 'Mijn bon', zoek: 'Zoeken', eigen: 'Zelf berekenen', uitleg: 'Uitleg' };
 let turn = 0, timer;
 const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
@@ -43,5 +46,7 @@ function schedule() {
   }, 60000);
 }
 main.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) render(); });
+const badge = () => { const b = document.getElementById('bonn'), n = count(); b.textContent = n || ''; b.hidden = !n; };
+addEventListener('betapp:bon', badge); badge();
 addEventListener('hashchange', () => render());
 render();

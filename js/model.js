@@ -5,7 +5,7 @@
 // De stand (table) is { [id]: { gp, gf, ga } } met totalen over het seizoen.
 
 export const PARAMS = {
-  soccer:   { kind: 'poisson', mu: 1.4, home: 1.12, prior: 8, halfLife: 400, draw: true, rho: -0.05, unit: 'doelpunten', line: 2.5 },
+  soccer:   { kind: 'poisson', mu: 1.4, home: 1.12, prior: 8, halfLife: 400, draw: true, rho: -0.05, calm: 0.4, unit: 'doelpunten', line: 2.5 },
   hockey:   { kind: 'poisson', mu: 3.05, home: 1.02, prior: 80, halfLife: 500, draw: false, rho: 0, unit: 'goals', line: 5.5 },
   basketball: { kind: 'normal', mu: 113, home: 1.6, prior: 4, halfLife: 60, sigma: 15, sigmaTotal: 19, unit: 'punten' },
   wnba:     { kind: 'normal', mu: 82, home: 1.6, prior: 3, halfLife: 250, sigma: 12.6, sigmaTotal: 17, unit: 'punten' },
@@ -109,8 +109,9 @@ function outcome(rh, ra, p, mu, neutral, live, edge = 1) {
   const start = live ? [live.home, live.away] : [0, 0];
   if (p.kind === 'poisson') {
     const hf = neutral ? 1 : p.home;
-    const lh = clamp(mu * rh.attack * ra.defence * hf * edge, 0.15, 9);
-    const la = clamp(mu * ra.attack * rh.defence / hf / edge, 0.15, 9);
+    let lh = mu * rh.attack * ra.defence * hf * edge, la = mu * ra.attack * rh.defence / hf / edge;
+    const calm = (mu * mu / (lh * la)) ** ((p.calm || 0) / 2); // totaal iets naar het gemiddelde, verhouding blijft gelijk
+    lh = clamp(lh * calm, 0.15, 9); la = clamp(la * calm, 0.15, 9);
     const grid = scoreGrid(lh * f, la * f, f === 1 ? p.rho : 0, start);
     let home = 0, draw = 0, away = 0, over = 0, both = 0;
     for (const c of grid) {

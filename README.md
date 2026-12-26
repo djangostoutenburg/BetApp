@@ -4,10 +4,11 @@ Webapp met voorspellingen, statistieken en achtergrond bij wedstrijden in alle g
 
 ## Wat zit erin
 
-- **Wedstrijden** per dag en per sport: voetbal, basketbal, tennis, Formule 1, American football, ijshockey, honkbal, MMA, golf, rugby en Aussie rules.
+- **Wedstrijden** per dag en per sport: onder meer voetbal, basketbal, darts, tennis, autosport, American football, ijshockey, honkbal, MMA, golf, rugby, volleybal, hockey, lacrosse, cricket en Aussie rules.
 - **Voorspelling** per wedstrijd: winstkansen, kans per uitslag, de redenen erachter en een vergelijking met de bookmaker.
 - **Dossier** van elke club en sporter: vorm, onderlinge duels, selectie, blessures, statistieken, geschiedenis en nieuws.
-- **Meer sporten** (darts, volleybal, handbal en andere): een deel van het programma, plus een rekenhulp om zelf kansen te bepalen.
+- **Bet builder**: combineer uitkomsten binnen een wedstrijd, zie de kans en vergelijk die met de quotering van Unibet.
+- **Meer sporten** (handbal en andere): een deel van het programma, plus een rekenhulp om zelf kansen te bepalen.
 
 ## Starten
 
@@ -38,3 +39,13 @@ Open daarna http://localhost:8000. Online zetten kan met GitHub Pages: Settings,
 De gegevens komen van ESPN, TheSportsDB (gratis testsleutel) en Wikipedia. De ESPN-koppeling is openbaar maar niet officieel gedocumenteerd en kan dus zonder aankondiging veranderen. Voor commercieel gebruik is een betaalde databron met licentie nodig.
 
 Voorspellingen zijn kansen, geen zekerheden. 18+.
+
+## Bet builder
+
+- `js/builder.js` speelt een wedstrijd 40.000 keer na en berekent daaruit alle markten en combinaties. Samenhang tussen keuzes telt mee.
+- `js/bet-data.js` haalt corners, kaarten, schoten en spelerscijfers op (ESPN).
+- `js/slip.js` bewaart de bon en het overzicht in de browser.
+- Getoetst op 1.882 voetbalduels met 22 soorten weddenschappen. Spelerskansen en combinaties bij andere sporten zijn niet getoetst.
+- Quoteringen van Unibet worden niet opgehaald; de gebruiker vult die zelf in.
+
+`npm run darts` werkt het dartsarchief in `data/darts.json` bij.

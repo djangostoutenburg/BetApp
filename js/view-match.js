@@ -7,6 +7,7 @@ import { html, date, pct, num, signed, nl } from './util.js';
 import { logo, bar, banner, statusText, hasScore, scoreOf, matchHref, fromCompact, factors, matrix, odds, gameRow, formDots, compare, facts, card, skeleton, note, failure, news, standingsTable } from './ui.js';
 import { dartsDay } from './darts-data.js';
 import { darter, dartsPath } from './view-darts.js';
+import { tabBuilder } from './view-bet.js';
 import { dossier } from './view-profile.js';
 
 const etDay = (iso, off = 0) => new Date(+new Date(iso) - 5 * 36e5 + off * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
@@ -57,7 +58,7 @@ export async function match(el, params, alive) {
   const p = r.pred, shown = p && m.state === 'post' ? { ...p, ...p.pre } : p;
   box.innerHTML = shown ? verdict(m, shown, p) : note(r.failed ? 'De gegevens voor de voorspelling konden niet worden opgehaald.' : m.sport === 'cricket' ? 'Voor cricket levert de bron geen ploegcijfers waarmee het model kan rekenen. Hieronder staat wat er wel bekend is.' : 'Er zijn te weinig vergelijkbare uitslagen om eerlijk te kunnen voorspellen. Hieronder staat wat er wel bekend is.');
 
-  const tabs = [['Voorspelling', () => tabPrediction(m, shown, r)], ...(m.kind === 'teams' ? [['Vorm en onderling', () => tabForm(m, r, sum)]] : [['Eerdere partijen', (t) => tabPath(t, m, siblings, r)]]),
+  const tabs = [['Voorspelling', () => tabPrediction(m, shown, r)], ...(m.state === 'pre' && p ? [['Bet builder', (t) => tabBuilder(t, m, r, sum, alive)]] : []), ...(m.kind === 'teams' ? [['Vorm en onderling', () => tabForm(m, r, sum)]] : [['Eerdere partijen', (t) => tabPath(t, m, siblings, r)]]),
     ...(sum ? [['Cijfers', () => tabStats(m, sum)], ['Spelers', () => tabPlayers(m, sum)]] : []), ...[m.home, m.away].map((s) => [s.short, (t) => (m.sport === 'darts' ? darter(t, { id: s.id, name: s.name, sub: true }, alive) : dossier(t, m, s, alive))]), ...(sum ? [['Stand en nieuws', (t) => tabTable(t, m, sum, alive)]] : [])];
   const bar_ = el.querySelector('.tabs'), panel = el.querySelector('#tab');
   bar_.innerHTML = tabs.map(([n], i) => html`<button role="tab" id="t${i}" aria-controls="tab" data-i="${i}">${n}</button>`).join('');
@@ -67,6 +68,7 @@ export async function match(el, params, alive) {
     const t = document.createElement('div'); panel.replaceChildren(t); // verse container: trage antwoorden van een vorig tabblad landen nergens
     const out = tabs[i][1](t); if (out && !(out instanceof Promise)) t.innerHTML = out;
   };
+  if (m.state === 'pre' && p) { box.insertAdjacentHTML('beforeend', '<button class="btn main" style="margin-top:8px">Maak een bet builder</button>'); box.lastElementChild.addEventListener('click', () => { show(1); bar_.scrollIntoView({ block: 'start' }); }); }
   bar_.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(+b.dataset.i); });
   bar_.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const i = (+document.activeElement.dataset.i + d + tabs.length) % tabs.length; show(i); bar_.children[i].focus(); });
   show(0);

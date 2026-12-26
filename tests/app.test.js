@@ -91,3 +91,34 @@ test('stand zonder scores wordt niet als nul meegerekend', () => {
   const d = { standings: { entries: [{ team: { id: '1', displayName: 'A' }, stats: [{ name: 'gamesPlayed', value: 20 }, { name: 'wins', value: 12 }] }] } };
   assert.deepEqual(P.standings(d).table, {});
 });
+
+const SOC = () => { const mk = (gf, ga, i) => ({ date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(), opp: `o${i}`, venue: i % 2 ? 'home' : 'away', gf, ga }); return M.predictTeams({ profile: "soccer", date: "2026-12-20T15:00:00Z", table: {}, homeGames: Array.from({ length: 12 }, (_, i) => mk(2 + (i % 2), i % 2, i)), awayGames: Array.from({ length: 12 }, (_, i) => mk(1, 1 + (i % 3 ? 1 : 0), i)) }); };
+test('bet builder: naspelen komt uit op de voorspelling, combinaties kloppen', async () => {
+  const B = await import('../js/builder.js'), p = SOC();
+  const stats = { corners: [6, 4], cards: [2, 2], sot: [5, 4], shots: [14, 11] };
+  const pl = B.playerShares([{ id: '1', name: 'Spits', pos: 'F', apps: 15, goals: 10, assists: 2, sot: 20, cards: 1 }, { id: '2', name: 'Keeper', pos: 'G', apps: 15, goals: 0, assists: 0, sot: 0, cards: 0 }], { goals: 2, sot: 5, cards: 2 });
+  assert.equal(pl.length, 1);
+  const sim = B.simulate(p, { stats, home: pl, away: [] }), ms = B.markets(sim, 'A', 'B'), all = new Map(ms.flatMap((x) => x.options).map((o) => [o.id, o])), j = (...ids) => B.joint(ids.map((x) => all.get(x)), sim.n);
+  assert.ok(Math.abs(j('1x2:1') - p.home) < 0.01); assert.ok(Math.abs(j('tot:o2.5') - p.over) < 0.01); assert.ok(Math.abs(j('btts:j') - p.both) < 0.01);
+  assert.ok(Math.abs(j('1x2:1') + j('1x2:x') + j('1x2:2') - 1) < 1e-9);
+  assert.ok(j('1x2:1', 'tot:o2.5') > j('1x2:1') * j('tot:o2.5')); // hangt samen
+  assert.equal(j('btts:j', 'tot:u1.5'), 0); // kan niet samen
+  assert.ok(Math.abs(j('btts:j', 'tot:o1.5') - j('btts:j')) < 1e-9); // volgt eruit
+  for (let i = 0; i < 500; i++) { assert.ok(sim.h1[i] <= sim.h[i] && sim.hsot[i] >= sim.h[i] && sim.hsh[i] >= sim.hsot[i] && sim.home[0].goals[i] <= sim.h[i]); }
+  const c = ms.flatMap((x) => x.options).find((o) => o.id.startsWith('gs:')); assert.ok(c.p > 0.3 && c.p < 0.7, c.p);
+  for (const t of B.suggest(ms, sim.n)) { assert.equal(new Set(t.legs.map((o) => o.group)).size, 3); assert.ok(t.p > 0.05 && t.p < 0.7); }
+});
+test('bet builder: sets en punten houden de winstkans vast', async () => {
+  const B = await import('../js/builder.js');
+  const w = (q, o, h) => { const s = B.simulate(q, o), m = B.markets(s, 'A', 'B', 'punten'); assert.ok(Math.abs(m[0].options[0].p - h) < 0.015, `${m[0].options[0].p}`); return m; };
+  const t = w({ home: 0.7, away: 0.3, draw: 0 }, { bestOf: 3 }, 0.7); assert.ok(t.some((x) => x.name === 'Aantal sets'));
+  w({ home: 0.65, away: 0.35, draw: 0 }, {}, 0.65);
+  w({ kind: 'normal', home: 0.6306, margin: 5, sigma: 15, total: 226, sigmaTotal: 19, score: [115.5, 110.5] }, {}, 0.6306);
+});
+test('bon: waarde en overzicht', async () => {
+  const S = await import('../js/slip.js');
+  const v = S.value(0.25, 3.6, 10); assert.equal(v.payout, 36); assert.ok(Math.abs(v.expected + 1) < 1e-9); assert.equal(S.value(0.25, 1, 10), null);
+  assert.equal(S.parse('4,50'), 4.5); assert.equal(S.parse('abc'), null);
+  const t = S.totals([{ status: 'won', stake: 10, odds: 3, p: 0.3 }, { status: 'lost', stake: 5, odds: 2, p: 0.5 }, { status: 'open', stake: 5, odds: 2, p: 0.5 }]);
+  assert.deepEqual([t.open, t.done, t.won, t.staked, t.back, t.result], [1, 2, 1, 15, 30, 15]);
+});
