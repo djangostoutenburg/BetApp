@@ -1,2 +1,2 @@
-{ "name": "BetApp", "short_name": "BetApp", "lang": "nl", "start_url": "./", "display": "standalone", "background_color": "#f1f4f7", "theme_color": "#f1f4f7",
+{ "name": "BetApp", "short_name": "BetApp", "lang": "nl", "start_url": "./", "display": "standalone", "background_color": "#0f1c28", "theme_color": "#0f1c28",
   "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }
